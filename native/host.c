@@ -34,11 +34,12 @@ static void push_key(SDL_Keycode k){
     SDL_Event e; SDL_zero(e);e.type=SDL_KEYDOWN;e.key.keysym.sym=k;SDL_PushEvent(&e);
 }
 static void type_form(const char *form){
-    SDL_Event e; SDL_zero(e);e.type=SDL_TEXTINPUT;
-    while(*form){
-        size_t size=SDL_min(strlen(form),sizeof(e.text.text)-1);
-        memcpy(e.text.text,form,size);e.text.text[size]=0;form+=size;SDL_PushEvent(&e);
-    }
+    // sdl2-compat can crash when pushing synthetic SDL_TEXTINPUT events.
+    // Test forms are string literals and outlive the queued event.
+    SDL_Event e; SDL_zero(e);
+    e.type=SDL_USEREVENT;
+    e.user.data1=(void*)form;
+    if(SDL_PushEvent(&e)!=1) failed=1;
     push_key(SDLK_RETURN);
 }
 #include "console.h"
@@ -49,6 +50,11 @@ static pointer next_event(scheme *s,pointer args){
     SDL_Event e;
     for(;;){
         media_pump();
+        // Inject the drop after SDL conversion. sdl2-compat cannot round-trip a synthetic drop.
+        if(probe_file && probe_stage==0){
+            probe_stage=1;
+            return event(s,"drop",_cons(s,mk_string(s,probe_file),s->NIL,0));
+        }
         if(probe_file) playback_probe();
         if(testing && !probe_file){
             if(!queued && frames>=8){
@@ -80,6 +86,9 @@ static pointer next_event(scheme *s,pointer args){
             if(e.window.event==SDL_WINDOWEVENT_EXPOSED || e.window.event==SDL_WINDOWEVENT_SIZE_CHANGED)
                 return event(s,"redraw",s->NIL);
             break;
+        case SDL_USEREVENT:
+            if(testing && typing && e.user.data1) return text_event(s,e.user.data1);
+            break;
         case SDL_TEXTINPUT:
             if(typing) return text_event(s,e.text.text);
             break;
@@ -90,23 +99,90 @@ static pointer next_event(scheme *s,pointer args){
                 if(edit!=s->F) return edit;
                 break;
             }
-            if(e.key.repeat) break;
+            if(e.key.keysym.mod & (KMOD_ALT|KMOD_GUI)) break;
+            if(e.key.keysym.mod & KMOD_CTRL){
+                switch(e.key.keysym.sym){
+                case SDLK_z:if(!e.key.repeat) return key(s,(e.key.keysym.mod & KMOD_SHIFT)?"redo":"undo");break;
+                case SDLK_y:if(!e.key.repeat) return key(s,"redo");break;
+                case SDLK_PLUS:case SDLK_EQUALS:case SDLK_KP_PLUS:return key(s,"ctrl-plus");
+                case SDLK_MINUS:case SDLK_KP_MINUS:return key(s,"ctrl-minus");
+                case SDLK_LEFT:return key(s,"ctrl-left");
+                case SDLK_RIGHT:return key(s,"ctrl-right");
+                }
+                break;
+            }
+            if(e.key.keysym.mod & KMOD_SHIFT){
+                switch(e.key.keysym.sym){
+                case SDLK_LEFT:return key(s,"shift-left");
+                case SDLK_RIGHT:return key(s,"shift-right");
+                case SDLK_UP:return key(s,"shift-up");
+                case SDLK_DOWN:return key(s,"shift-down");
+                case SDLK_8:return key(s,"star");
+                case SDLK_3:return key(s,"hash");
+                case SDLK_LEFTBRACKET:return key(s,"brace-left");
+                case SDLK_RIGHTBRACKET:return key(s,"brace-right");
+                case SDLK_j:if(!e.key.repeat) return key(s,"shift-j");break;
+                }
+                break;
+            }
             switch(e.key.keysym.sym){
-            case SDLK_f:return key(s,"fullscreen");
-            case SDLK_m:return key(s,"mute");
-            case SDLK_F12:return key(s,"f12");
-            case SDLK_SPACE:return key(s,"space");
-            case SDLK_ESCAPE:return key(s,"escape");
             case SDLK_LEFT:return key(s,"left");
             case SDLK_RIGHT:return key(s,"right");
-            case SDLK_z:if(e.key.keysym.mod & KMOD_CTRL) return key(s,"undo");break;
+            case SDLK_UP:return key(s,"up");
+            case SDLK_DOWN:return key(s,"down");
+            case SDLK_PAGEUP:return key(s,"page-up");
+            case SDLK_PAGEDOWN:return key(s,"page-down");
+            case SDLK_9:return key(s,"nine");
+            case SDLK_0:return key(s,"zero");
+            case SDLK_SLASH:case SDLK_KP_DIVIDE:return key(s,"slash");
+            case SDLK_ASTERISK:case SDLK_KP_MULTIPLY:return key(s,"star");
+            case SDLK_LEFTBRACKET:return key(s,"bracket-left");
+            case SDLK_RIGHTBRACKET:return key(s,"bracket-right");
+            case SDLK_PERIOD:return key(s,"period");
+            case SDLK_COMMA:return key(s,"comma");
+            }
+            if(e.key.repeat) break;
+            switch(e.key.keysym.sym){
+            case SDLK_c:return key(s,"cut");
+            case SDLK_s:return key(s,"stitch");
+            case SDLK_DELETE:return key(s,"delete-clip");
+            case SDLK_f:return key(s,"fullscreen");
+            case SDLK_m:case SDLK_AUDIOMUTE:return key(s,"mute");
+            case SDLK_F12:return key(s,"f12");
+            case SDLK_SPACE:case SDLK_AUDIOPLAY:return key(s,"space");
+            case SDLK_p:return key(s,"p");
+            case SDLK_q:return key(s,"q");
+            case SDLK_v:return key(s,"v");
+            case SDLK_j:return key(s,"j");
+            case SDLK_HASH:return key(s,"hash");
+            case SDLK_BACKSPACE:return key(s,"backspace");
+            case SDLK_ESCAPE:return key(s,"escape");
             }
             break;
+        case SDL_MOUSEWHEEL:{
+            int sign=e.wheel.direction==SDL_MOUSEWHEEL_FLIPPED?-1:1;
+            int y=e.wheel.y*sign,x=e.wheel.x*sign;
+            if(y){
+                int mx,my;
+                SDL_GetMouseState(&mx,&my);
+                pointer pos=point(s,"pointer",mx,my);
+                return event(s,"wheel-y",_cons(s,mk_integer(s,y),s->vptr->pair_cdr(pos),0));
+            }
+            if(typing) break;
+            if(x) return event(s,"wheel-x",_cons(s,mk_integer(s,x),s->NIL,0));
+            break;
+        }
         case SDL_MOUSEBUTTONDOWN: case SDL_MOUSEBUTTONUP:
+            if(e.button.button==SDL_BUTTON_MIDDLE)
+                return point(s,e.type==SDL_MOUSEBUTTONDOWN?"pan-down":"pan-up",e.button.x,e.button.y);
+            if(e.type==SDL_MOUSEBUTTONDOWN && e.button.button==SDL_BUTTON_RIGHT)
+                return point(s,"right-click",e.button.x,e.button.y);
             if(e.button.button==SDL_BUTTON_LEFT)
-                return point(s,e.type==SDL_MOUSEBUTTONDOWN?"down":"up",e.button.x,e.button.y);
+                return point(s,e.type==SDL_MOUSEBUTTONUP?"up":e.button.clicks==2?"double":"down",e.button.x,e.button.y);
             break;
         case SDL_MOUSEMOTION:
+            if(e.motion.state & SDL_BUTTON_MMASK)
+                return point(s,"pan-move",e.motion.x,e.motion.y);
             return point(s,(e.motion.state & SDL_BUTTON_LMASK)?"move":"hover",e.motion.x,e.motion.y);
         }
     }
@@ -249,9 +325,9 @@ int main(int argc,char **argv){
     bind_proc(s,"host-load",media_load);bind_proc(s,"host-media",media_control);
     bind_proc(s,"host-view",media_view);
     scheme_define(s,s->global_env,mk_symbol(s,"host-test?"),testing&&!probe_file?s->T:s->F);
-    int rc=load_file(s,"init.scm")||load_file(s,"desktop.scm")||failed||!frames||(probe_file && probe_stage!=11);
+    int rc=load_file(s,"init.scm")||load_file(s,"desktop.scm")||failed||!frames||(probe_file && probe_stage!=20);
     if(rc && !testing) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"quickplayer","Startup or rendering failed. Check the bundled Scheme files and SDL video driver.",window);
-    if(testing) fprintf(stderr,"SDL %s, frames %d, status %d: %s\n",SDL_GetCurrentVideoDriver(),frames,rc,SDL_GetError());
+    if(testing) fprintf(stderr,"SDL %s, frames %d, status %d%s%s\n",SDL_GetCurrentVideoDriver(),frames,rc,rc?": ":"",rc?SDL_GetError():"");
     if(layer) SDL_DestroyTexture(layer);
     release_glyphs();
     SDL_free(font_file);

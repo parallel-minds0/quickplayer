@@ -10,14 +10,39 @@ static int vw,vh,loaded,paused,ended,dirty,media_ms,duration_ms;
 static SDL_Rect views[64];
 static int view_count;
 static char *source;
+static int sequence_start=-1,probe_target,probe_sequence,probe_length;
+static char *queued_sequence,*queued_options;
+static int source_audio_count,reading_source;
+static int load_sequence(const char *url,const char *options){
+    const char *cmd[]={"loadfile",url,"replace",options?"-1":NULL,options,NULL};
+    return mpv_command_async(player,9,cmd);
+}
+static void clear_queue(void){
+    SDL_free(queued_sequence);queued_sequence=NULL;
+    SDL_free(queued_options);queued_options=NULL;
+}
+static int audio_streams(void){
+    int64_t n=0;
+    int count=0;
+    mpv_get_property(player,"track-list/count",MPV_FORMAT_INT64,&n);
+    for(int64_t i=0;i<n;i++){
+        char key[64];
+        SDL_snprintf(key,sizeof(key),"track-list/%d/type",(int)i);
+        char *type=mpv_get_property_string(player,key);
+        if(type && !strcmp(type,"audio")) count++;
+        mpv_free(type);
+    }
+    return count;
+}
+static void seek_media(const char *seconds,const char *mode);
 static char audio_output[96];
 static const char *probe_file;
-static int probe_frames,probe_stage,probe_nonblack;
+static int probe_frames,probe_stage,probe_nonblack,probe_gap_black,probe_gap_return;
 static Uint32 probe_start;
 static SDL_atomic_t updated;
 static int64_t dropped;
 static double avsync;
-static int sync_seen;
+static int sync_seen,probe_muted;
 static char hw[64]="software";
 static Uint32 wake_event;
 
@@ -34,6 +59,7 @@ static void media_close(void){
     if(video) mpv_render_context_free(video);
     if(player) mpv_terminate_destroy(player);
     if(picture) SDL_DestroyTexture(picture);
+    clear_queue();
     SDL_free(source);
     player=NULL;video=NULL;picture=NULL;source=NULL;
 }
@@ -52,6 +78,8 @@ static int media_init(void){
     mpv_set_option_string(player,"osd-level","0");
     mpv_set_option_string(player,"audio-client-name","quickplayer");
     if(probe_file) mpv_set_option_string(player,"volume","0");
+    if(probe_file && SDL_getenv("QP_TEST_NULL_AUDIO"))
+        mpv_set_option_string(player,"ao","null");
     if(mpv_initialize(player)<0) return 0;
     mpv_render_param init[]={{MPV_RENDER_PARAM_API_TYPE,(void*)MPV_RENDER_API_TYPE_SW},{0}};
     if(mpv_render_context_create(&video,player,init)<0) return 0;
@@ -65,6 +93,7 @@ static int media_init(void){
         mpv_observe_property(player,6,"frame-drop-count",MPV_FORMAT_INT64);
         mpv_observe_property(player,7,"avsync",MPV_FORMAT_DOUBLE);
         mpv_observe_property(player,8,"hwdec-current",MPV_FORMAT_STRING);
+        mpv_observe_property(player,10,"mute",MPV_FORMAT_FLAG);
     }
     return 1;
 }
@@ -83,7 +112,24 @@ static void media_pump(void){
     for(;;){
         mpv_event *e=mpv_wait_event(player,0);
         if(!e||e->event_id==MPV_EVENT_NONE) break;
-        if(e->event_id==MPV_EVENT_FILE_LOADED){loaded=1;dirty=1;update_title();}
+        if(e->event_id==MPV_EVENT_FILE_LOADED){
+            // Multiple Scheme edits can arrive before libmpv finishes opening
+            // a sequence. Only the most recent complete sequence is needed.
+            if(queued_sequence){
+                if(load_sequence(queued_sequence,queued_options)<0) media_error("Could not open sequence.");
+                clear_queue();
+                continue;
+            }
+            if(reading_source){source_audio_count=audio_streams();reading_source=0;}
+            loaded=1;dirty=1;update_title();
+            if(sequence_start>=0){
+                char time[48];
+                SDL_snprintf(time,sizeof(time),"%d.%03d",sequence_start/1000,sequence_start%1000);
+                seek_media(time,"absolute+exact");
+                if(probe_file){probe_target=sequence_start;probe_sequence=1;}
+                sequence_start=-1;
+            }
+        }
         if(e->event_id==MPV_EVENT_END_FILE){
             mpv_event_end_file *end=e->data;
             if(end->reason==MPV_END_FILE_REASON_ERROR) media_error(mpv_error_string(end->error));
@@ -95,6 +141,7 @@ static void media_pump(void){
         if(!p->data||p->format==MPV_FORMAT_NONE) continue;
         int second=media_ms/1000;
         switch(e->reply_userdata){
+        case 10: probe_muted=*(int*)p->data;break;
         case 6: dropped=*(int64_t*)p->data;break;
         case 7: sync_seen=1;avsync=*(double*)p->data;break;
         case 8: SDL_strlcpy(hw,*(char**)p->data,sizeof(hw));break;
@@ -121,7 +168,10 @@ static pointer media_load(scheme *s,pointer a){
     if(!player && !media_init()){
         media_close();media_error("Unable to initialize libmpv.");return s->F;
     }
+    clear_queue();
     SDL_free(source);source=SDL_strdup(v->string_value(v->pair_car(a)));
+    sequence_start=-1;
+    reading_source=1;source_audio_count=0;
     loaded=paused=ended=media_ms=duration_ms=0;
     SDL_SetWindowTitle(window,"quickplayer   |   Opening video...");
     const char *cmd[]={"loadfile",source,"replace",NULL};
@@ -133,10 +183,51 @@ static pointer media_control(scheme *s,pointer a){
     struct scheme_interface *v=s->vptr;
     if(!player||!v->is_pair(a)||!v->is_string(v->pair_car(a))) return s->F;
     const char *op=v->string_value(v->pair_car(a));
+    if(!strcmp(op,"audio-count")) return mk_integer(s,source_audio_count);
+    if(!strcmp(op,"sequence")){
+        pointer rest=v->pair_cdr(a);
+        int nargs=v->list_length(s,rest);
+        if((!loaded && sequence_start<0) || (nargs!=2 && nargs!=3) || !v->is_string(v->pair_car(rest))) return s->F;
+        const char *url=v->string_value(v->pair_car(rest));
+        pointer at=v->pair_car(v->pair_cdr(rest));
+        if(strncmp(url,"edl://",6) || !v->is_integer(at)) return s->F;
+        char *options=NULL;
+        if(nargs==3){
+            pointer mix=v->pair_car(v->pair_cdr(v->pair_cdr(rest)));
+            if(!v->is_string(mix)) return s->F;
+            const char *filter=v->string_value(mix);
+            size_t len=strlen(filter)+32;
+            options=SDL_malloc(len);
+            if(!options) return s->F;
+            SDL_snprintf(options,len,"lavfi-complex=\"%s\"",filter);
+        }
+        if(!loaded){
+            char *next=SDL_strdup(url);
+            if(!next){SDL_free(options);return s->F;}
+            clear_queue();queued_sequence=next;queued_options=options;
+        }else{
+            int rc=load_sequence(url,options);
+            SDL_free(options);
+            if(rc<0) return s->F;
+        }
+        sequence_start=media_ms=(int)v->ivalue(at);
+        loaded=ended=0;
+        return s->T;
+    }
     if(!strcmp(op,"play")||!strcmp(op,"pause")){
         int stop=!strcmp(op,"pause");
         if(!stop && ended) seek_media("0","absolute+exact");
         set_pause(stop);return s->T;
+    }
+    if(!strcmp(op,"command")){
+        // Pass individual arguments to libmpv without parsing command text.
+        const char *cmd[4]={0};
+        int n=0;
+        for(a=v->pair_cdr(a);v->is_pair(a);a=v->pair_cdr(a)){
+            if(n==3 || !v->is_string(v->pair_car(a))) return s->F;
+            cmd[n++]=v->string_value(v->pair_car(a));
+        }
+        return n && mpv_command_async(player,0,cmd)>=0?s->T:s->F;
     }
     if(!strcmp(op,"speed")){
         pointer rest=v->pair_cdr(a);
@@ -150,23 +241,26 @@ static pointer media_control(scheme *s,pointer a){
         if(!v->is_pair(rest)||!v->is_integer(v->pair_car(rest))) return s->F;
         long value=v->ivalue(v->pair_car(rest));
         if(!strcmp(op,"volume")){
-            double volume=probe_file?0:SDL_clamp(value,0,100);
+            double volume=probe_file?0:SDL_clamp(value,0,130);
             return mpv_set_property_async(player,0,"volume",MPV_FORMAT_DOUBLE,&volume)>=0?s->T:s->F;
         }
         char time[48];
+        if(sequence_start>=0){
+            sequence_start=media_ms=(int)value;
+            return s->T;
+        }
         value=SDL_clamp(value,0,duration_ms);
         SDL_snprintf(time,sizeof(time),"%ld.%03ld",value/1000,value%1000);
         seek_media(time,"absolute+exact");
         return s->T;
     }
-    if(!strcmp(op,"position")) return mk_integer(s,media_ms);
+    if(!strcmp(op,"position")) return mk_integer(s,sequence_start>=0?sequence_start:media_ms);
     if(!strcmp(op,"duration")) return mk_integer(s,duration_ms);
     if(!strcmp(op,"playing")) return loaded&&!paused&&!ended?s->T:s->F;
     if(!strcmp(op,"toggle")){
         if(ended){ seek_media("0","absolute+exact");set_pause(0); }
         else {const char *cmd[]={"cycle","pause",NULL};mpv_command_async(player,0,cmd);}
-    }else if(!strcmp(op,"left")) seek_media("-1","relative+exact");
-    else if(!strcmp(op,"right")) seek_media("1","relative+exact");
+    }else return s->F;
     return s->T;
 }
 static pointer media_view(scheme *s,pointer a){
@@ -210,8 +304,12 @@ static int video_present(void){
         int rc=mpv_render_context_render(video,params);
         if(probe_file && rc>=0){
             probe_frames++;
+            int visible=0;
             for(int y=0;y<vh;y+=17) for(int x=0;x<vw;x+=17)
-                if(((Uint32*)((char*)pixels+y*pitch))[x]&0xf0f0f0) probe_nonblack=1;
+                if(((Uint32*)((char*)pixels+y*pitch))[x]&0xf0f0f0) visible=1;
+            if(visible) probe_nonblack=1;
+            if(probe_stage==18 && media_ms<probe_target-300 && !visible) probe_gap_black=1;
+            if(probe_stage==18 && media_ms>probe_target && visible) probe_gap_return=1;
         }
         SDL_UnlockTexture(picture);
         if(rc<0) return 0;
@@ -243,7 +341,6 @@ static void playback_probe(void){
         failed=1;return;
     }
     switch(probe_stage){
-    case 0:e.type=SDL_DROPFILE;e.drop.file=SDL_strdup(probe_file);break;
     case 1:if(media_ms<800||probe_frames<3||!probe_nonblack||!audio_output[0]) return;
         probe_mouse(SDL_MOUSEBUTTONDOWN,12,170);
         probe_mouse(SDL_MOUSEBUTTONUP,12,170);
@@ -278,7 +375,53 @@ static void playback_probe(void){
         probe_mouse(SDL_MOUSEBUTTONUP,15,143);
         probe_stage++;return;
     case 9:if(paused||media_ms<3500) return;e.key.keysym.sym=SDLK_F12;break;
-    case 10:if(media_ms<9200 || !sync_seen) return;
+    case 10:if(media_ms<4000) return;
+        push_key(SDLK_9);push_key(SDLK_m);
+        e.key.keysym.sym=SDLK_p;break;
+    case 11:if(!paused||!probe_muted) return;
+        e.key.keysym.sym=SDLK_RIGHT;e.key.keysym.mod=KMOD_SHIFT;break;
+    case 12:if(media_ms<4900) return;
+        push_key(SDLK_m);push_key(SDLK_0);
+        e.type=SDL_MOUSEBUTTONDOWN;e.button.button=SDL_BUTTON_RIGHT;
+        e.button.x=300;e.button.y=200;break;
+    case 13:if(paused || probe_muted || media_ms<9200 || !sync_seen) return;
+        push_key(SDLK_p);push_key(SDLK_F12);probe_stage++;return;
+    case 14:if(!paused) return;
+        // Cut at the current position and move the first clip to the end.
+        probe_mouse(SDL_MOUSEBUTTONDOWN,110,143);
+        probe_mouse(SDL_MOUSEBUTTONUP,110,143);
+        probe_mouse(SDL_MOUSEBUTTONDOWN,11,165);
+        probe_mouse(SDL_MOUSEMOTION,310,165);
+        probe_mouse(SDL_MOUSEBUTTONUP,310,165);
+        probe_stage++;return;
+    case 15:if(!loaded || !paused || !probe_sequence) return;
+        if(abs(media_ms-probe_target)>160) return;
+        push_key(SDLK_s);
+        push_key(SDLK_SPACE);
+        probe_stage++;return;
+    case 16:if(paused || media_ms<probe_target+300) return;
+        // Undo the stitch, remove the moved clip and verify the shorter EDL.
+        probe_mouse(SDL_MOUSEBUTTONDOWN,178,143);
+        probe_mouse(SDL_MOUSEBUTTONUP,178,143);
+        probe_length=probe_target;probe_sequence=0;
+        e.key.keysym.sym=SDLK_DELETE;break;
+    case 17:if(!probe_sequence || !loaded || abs(duration_ms-probe_length)>160 || media_ms<probe_target+150) return;
+        // Cross the leading gap and check both sides of the media boundary.
+        seek_media("-1.5","relative+exact");
+        probe_stage++;return;
+    case 18:if(!probe_gap_black || !probe_gap_return || media_ms<probe_target+200) return;
+        // Duplicate the active row. Both audio inputs must feed the mix.
+        probe_sequence=0;
+        probe_mouse(SDL_MOUSEBUTTONDOWN,88,127);
+        probe_mouse(SDL_MOUSEBUTTONUP,88,127);
+        probe_stage++;return;
+    case 19:if(!probe_sequence || !loaded || media_ms<probe_target+250) return;
+        {
+            char *mix=mpv_get_property_string(player,"lavfi-complex");
+            if(!mix || !strstr(mix,"amix=inputs=2")) failed=1;
+            fprintf(stderr,"Stacked playback: %s\n",mix?mix:"missing mix");
+            mpv_free(mix);
+        }
         fprintf(stderr,"HW=%s drops=%lld A/V offset=%.3f s\n",hw,(long long)dropped,avsync);
         fprintf(stderr,"Playback probe: %d ms of %d ms, %d renders, audio=%s, elapsed=%u ms\n",
                 media_ms,duration_ms,probe_frames,audio_output,t);

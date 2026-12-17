@@ -2,21 +2,97 @@
 
 quickplayer (qplayer for short) is a media player with a live TinyScheme console. Drop a video into the window to play it. Press F12 to bring up the timeline and console while the video keeps playing. You can change the layout, define a function, or seek to a timestamp without restarting.
 
-[Build from source](BUILD.md) on Windows or Linux x86_64. This is a playback and workspace preview. Video cutting and export are still in development.
+[Build from source](BUILD.md) with GNU Make on Windows or Linux x86_64. Cut, stitch and reorder clips from one source, then preview the sequence with audio.
 
 ## Desktop preview
 
 Extract the whole folder. Launch quickplayer.exe on Windows or ./quickplayer on Linux. Linux requires a graphical session, glibc 2.34+ and the SDL2 and libmpv runtimes (libSDL2-2.0.so.0 and libmpv.so.2). Both archives include the standalone tinyscheme interpreter. Keep the assets folder and Scheme scripts beside the executable. The controls use window-resolution antialiased graphics with the bundled Lato font. Only run trusted scripts.
 
-Drop a local video into the window to start playback with audio. Drop another file to replace it. Space restarts a finished video. The title shows elapsed time and duration. Editing and export of decoded frames are still pending.
+Drop a local video into the window to start playback with audio. Drop another file to replace it. Space restarts a finished video. The title shows elapsed time and duration. Closing the player or replacing the source discards the in-memory timeline. Desktop project saving and video export are still pending.
 
 * Move the pointer to reveal the controls. They fade after 1.9 seconds of playback and stay visible while paused or under the pointer. Drag the seek bar to preview a time, then release to seek. Click the speaker or press M to mute and restore. Drag the volume slider to change level.
 * Click the corner icon or press F for fullscreen. Escape exits fullscreen.
-* F12 moves the same controls into the timeline or back over the picture. Space pauses and resumes. Left and Right seek one second. Click the viewer to toggle playback.
+* F12 moves the same controls into the timeline or back over the picture. Playback shortcuts work in both layouts when the console has no keyboard focus.
 * Drag panel corners inward to split. Drag dividers to resize. Drag a title strip to float a panel, or drop near an edge to dock. Escape cancels.
 * Close the window to exit. The preview session stays in memory. Definitions, command history and UI changes last until you exit.
 
-The host loads init.scm and desktop.scm at startup. Run quickplayer --self-test to test the window, keyboard and drag handling with synthetic SDL events. Success returns zero. Linux was cross-built and still needs a runtime check.
+The host loads init.scm and desktop.scm at startup. Run quickplayer --self-test to test the window, keyboard and drag handling with synthetic SDL events. Success returns zero. For a headless Linux check, run `SDL_VIDEODRIVER=dummy make self-test` from the source directory.
+
+## Edit a video with F12
+
+Pause and scrub the labeled time ruler above the clips to choose a position. Click **Cut** or press C. The strip below the ruler shows the clips in playback order. Each block shows its number, source start and duration where space permits. Click a block to select it. Drag a block horizontally to set its start time. The preview shows the proposed start, keeping the point you grabbed under the pointer. Other clips stay put. Within a row, dropping over another clip uses the closest free position that fits. Clips on different rows can overlap. Escape cancels the drag. F12 returns to full-size playback of the same sequence.
+
+Scroll up over the ruler or clip strip to zoom in around the time under the pointer. Scroll down to zoom out. Hold the middle mouse button over the ruler or clip strip and drag left to see later times or right to see earlier times. Escape cancels a pan. The ruler starts at zero and continues past the last clip. Drag a clip right to leave a gap. Gaps across all tracks play as black video and silence. The sequence ends at the last clip. Panning and zooming leave the playhead and volume alone.
+
+Releasing the middle button records one view command. In Scheme, `(timeline-view! 22000 27000)` shows seconds 22 through 27 and `(fit-timeline!)` restores the full view. The viewer seek bar always covers the whole sequence.
+
+### Stacked tracks
+
+Use **+ Track** to add an empty row above the others, or **Duplicate** to copy the active row and all its clips. Drag a clip vertically to transfer it between tracks. The destination preview accounts for clips already on that row. Moving straight up or down preserves the start time if the space is free.
+
+Tracks are numbered from the bottom. Click a row number, a clip, or empty space on a row to activate it. **Prev** and **Next** switch active rows when the stack is taller than the panel. **Raise** and **Lower** reorder the active track. **Remove empty** deletes an empty row. Cut, stitch and delete act on the active track. Undo and redo cover the whole stack.
+
+At each time the highest occupied row supplies the picture. Gaps reveal the rows below. Overlapping rows mix the first audio stream from the loaded file into a limited stereo output at 48 kHz. The sequence ends at the last clip across all rows. All rows reference the same source. Dropping another file replaces the session.
+
+Try this with a freshly loaded video longer than 12 seconds. The second clip starts on track 2 at four seconds, covering the picture on track 1 while both clips play.
+
+    (cut! 8000)
+    (add-track!)
+    (transfer! 1 2 2 4000)
+    (move-track! 2 1)
+
+The arguments to `transfer!` are source track, clip number, destination track and start in milliseconds. The final call moves the upper track below the original. Inspect `tracks` for the stack, `active-track` for the selected row or `clips` for its contents. Use `(track! 1)`, `(duplicate-track!)` and `(remove-track! 2)` for the corresponding controls.
+
+### Live edit commands
+
+Every committed timeline edit runs as a live Scheme expression. The Scheme pane shows the call. Click the pane or press Tab, then use Up to recall and modify it. Redefining a command changes the corresponding GUI action. Playback controls and panel drags use this same mechanism. Pointer motion and drag previews do not fill the history.
+
+| Action | Shortcut | Example Scheme call |
+| --- | --- | --- |
+| Split at the playhead | C | `(cut! 3500)` |
+| Select clip 2 | Click a block | `(select! 2)` |
+| Start clip 2 at seven seconds | Drag a block | `(place-clip! 2 7000)` |
+| Join clips 1 and 2 | S | `(stitch! 1)` |
+| Remove clip 2 and close the gap | Delete | `(delete-clip! 2)` |
+| Undo or redo an edit | Ctrl+Z / Ctrl+Shift+Z or Ctrl+Y | `(undo!)` / `(redo!)` |
+
+Clip numbers start at 1 within each track and update after each edit. `(cut!)` uses the current playhead. Explicit cut times and `(seek-ms! 3500)` use integer milliseconds on the edited timeline. The original `(seek 3.5)` uses seconds. Stitch joins the selected block with its right neighbor, or its left neighbor when the final block is selected. It closes any gap between the two blocks and preserves the order of their source ranges. The last remaining clip cannot be deleted.
+
+For example, these commands leave a three-second gap after the opening four seconds. Use a freshly opened video longer than four seconds.
+
+    (cut! 4000)
+    (place-clip! 2 7000)
+
+`(place-clip! index start-ms)` takes an exact start time and returns false if the placement overlaps a neighbor. The GUI resolves collisions before recording the command. The older `move-clip!` command takes a destination index and packs the active track together, removing its gaps. On a freshly opened video longer than eight seconds, these commands move the middle five seconds to the front and join them with the original opening.
+
+    (cut! 3000)
+    (cut! 8000)
+    (move-clip! 2 1)
+    (stitch! 1)
+
+Inspect `clips` to see each block's start on the timeline followed by its source start and length pairs, all in milliseconds. Reordering and deleting rebuild libmpv's playback sequence and can briefly interrupt playback. The source file stays intact. A simple cut or a stitch between touching clips leaves the running decoder alone.
+
+## Playback shortcuts
+
+The desktop follows the [mpv 0.41 default bindings](https://github.com/mpv-player/mpv/blob/v0.41.0/etc/input.conf) for these actions. It does not load a personal input.conf.
+
+| Action | Input |
+| --- | --- |
+| Pause or resume | Space, P, media play key or right-click on the picture |
+| Toggle fullscreen | F or double-left-click on the picture |
+| Exit fullscreen or quit | Escape exits fullscreen. Q quits the player. |
+| Volume down / up | 9 / 0, slash / asterisk, keypad divide / multiply or vertical wheel |
+| Toggle mute | M or the speaker button. Volume changes preserve mute. |
+| Cycle audio track | # |
+| Adjust audio delay | Ctrl with minus or plus, in 100 ms steps |
+| Seek backward / forward | Left / Right for 5 seconds, Down / Up for 60 seconds, horizontal wheel for 10 seconds |
+| Seek exactly | Shift with Left / Right for 1 second or Down / Up for 5 seconds |
+| Previous / next frame | Comma / period |
+| Previous / next chapter | Page Down / Page Up |
+| Change speed | [ and ] adjust by a factor of 1.1, { halves, } doubles, Backspace resets |
+| Subtitles | V toggles visibility, J cycles tracks, Shift+J cycles backwards, Ctrl+Left / Right seeks by subtitle |
+
+Use unshifted letters unless Shift is specified. A single left-click on the picture leaves playback alone. The volume slider covers 0–100%. Keyboard and wheel steps are 2 percentage points and can boost volume up to 130%.
 
 ## Live Scheme console
 
@@ -33,7 +109,7 @@ Try these one line at a time after dropping a video.
     (define (back n) (seek (max 0 (- (position) n))))
     (back 5)
 
-Times are seconds, speed ranges from 0.1 to 4, and volume ranges from 0 to 100. Use (duration), (position), (volume) or (mute). Playback commands are asynchronous. A position query immediately after a seek may still report the previous frame.
+Times are seconds, speed ranges from 0.1 to 4, and volume ranges from 0 to 130. (mute) toggles and returns the mute flag. Use (duration), (position), (volume) or (mute). Playback commands are asynchronous. A position query immediately after a seek may still report the previous frame.
 
     (accent! 255 160 75)
     (hide! 'clock)
@@ -99,7 +175,7 @@ The plain driver uses standard text ports. The color driver requires ANSI true c
 
 ## Playback test
 
-Run quickplayer --playback-test with an absolute path to a local video with audio longer than ten seconds. The hidden test window receives an SDL file-drop event and checks video pixels and audio output, then tests mouse scrubbing, REPL function definitions, seeking, playback, styling, layout changes and the docked controls. Run tinyscheme controls-test.scm for the standalone control tests. Only this test uses zero player volume. Windows includes libmpv from shinchiro/mpv-winbuild-cmake release 20261210. See mpv-GPL.txt.
+Run quickplayer --playback-test with an absolute path to a local video with audio longer than ten seconds. The hidden test window receives a simulated file drop at the Scheme event boundary and checks video pixels and audio output, then tests mouse scrubbing, REPL function definitions, seeking, playback, styling, layout changes, docked controls, cutting, moving, stitching, undo, deletion, gap playback and stacked audio mixing. Run tinyscheme controls-test.scm for the standalone control tests. The probe forces zero player volume. For a headless run without an audio device, prefix the command with `SDL_VIDEODRIVER=dummy QP_TEST_NULL_AUDIO=1`. This skips physical audio output. Windows includes libmpv from shinchiro/mpv-winbuild-cmake release 20261210. See mpv-GPL.txt.
 
 ## License
 

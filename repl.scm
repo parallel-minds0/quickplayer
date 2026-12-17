@@ -25,6 +25,11 @@
 (define (console-help)
   (for-each (lambda (str) (console-add ui-grey str))
     '("(play) (pause) (seek 30)" "(speed 0.5) (volume 60)"
+      "(cut! 3000) (select! 1)" "(place-clip! 2 5000) (stitch! 1)"
+      "(delete-clip! 2) (undo!) (redo!)" "Cuts in ms. Clips start at 1."
+      "(add-track!) (track! 1)" "(duplicate-track!) (move-track! 2 1)"
+      "(transfer! 1 2 2 1000)" "(remove-track! 2)"
+      "(timeline-view! 0 5000)" "(fit-timeline!)"
       "(position) (duration)" "(accent! 255 164 80)"
       "(hide! 'clock) (show! 'clock)" "(layout! 60 70) (reset-ui!)"
       "Times in seconds. PgUp/PgDn.")))
@@ -48,10 +53,10 @@
   (if (null? values) ui-volume
       (let ((n (car values)))
         (require-video)
-        (if (and (integer? n) (<= 0 n) (<= n 100))
+        (if (and (integer? n) (<= 0 n) (<= n 130))
             (begin (ui-level! (inexact->exact n)) ui-volume)
-            (error "Volume must be 0 to 100")))))
-(define (mute) (require-video) (ui-mute!) ui-volume)
+            (error "Volume must be 0 to 130")))))
+(define (mute) (require-video) (ui-mute!) ui-muted?)
 (define (accent! r g b)
   (for-each (lambda (n)
      (if (and (integer? n) (<= 0 n) (<= n 255)) #t (error "RGB values must be 0 to 255")))
@@ -87,6 +92,7 @@
     (vector-set! w 1 '())
     (vector-set! (tiles w) 1
       (vector 'y 120 (vector 'x 213 (pane 'view) (pane 'repl)) (pane 'timeline))))
+  (room-for-tracks! 1)
   (set! ui-hidden '())
   (set! ui-accent (rgb 85 226 185))
   'reset)
@@ -118,7 +124,7 @@
                            (= 92 (char->integer (string-ref str (+ i 1)))))
                       (scan (+ i 3) depth #f #f))
                      (else (scan (+ i 1) (+ depth (cond ((= c 40) 1) ((= c 41) -1) (else 0))) #f #f)))))))))
-(define (console-eval str)
+(define (console-eval str . forms)
   (let ((prev-out (current-output-port)) (prev-in (current-input-port))
         (old-hook *error-hook*) (old-error error)
         (out (open-output-string)) (input (open-input-string str)))
@@ -134,8 +140,8 @@
         (set! error fail)
         (host-budget #t)
         (if (not (console-balanced? str)) (fail "Check parentheses or quotes") #f)
-        (let loop ((value 'ok))
-          (let ((form (read input)))
+        (let loop ((value 'ok) (pending forms))
+          (let ((form (if (pair? pending) (car pending) (read input))))
             (if (eof-object? form)
                 (cond ((and (eq? value #t) (> (string-length (get-output-string out)) 0)) #t)
                       ((eq? value session) (display "#<session>" out))
@@ -143,7 +149,8 @@
                        (display "#<vector>" out))
                       ((procedure? value) (display "#<procedure>" out))
                       (else (write value out)))
-                (loop (eval form (interaction-environment))))))))
+                (loop (eval form (interaction-environment))
+                      (if (pair? pending) (cdr pending) pending)))))))
     (host-budget #f)
     (set! error old-error)
     (set! *error-hook* old-hook)
@@ -259,3 +266,38 @@
 (console-add ui-grey "(help)  for commands")
 (console-add ui-grey "(seek 15)  (speed 0.5)")
 (console-add ui-grey "(accent! 255 160 75)")
+
+;; GUI actions and submitted lines use the same evaluator and live bindings.
+;; Keep the draft intact and make completed actions recallable with Up.
+(define (gui! form)
+  (let ((out (open-output-string)))
+    (write form out)
+    (let ((line (get-output-string out)))
+      (close-output-port out)
+      (console-add ui-grey (string-append "> " line))
+      (set! console-history (cons line (limit-list console-history 63)))
+      (set! console-index -1)
+      ;; Evaluate the original datum. A dropped path is data, never reader input.
+      (let ((answer (console-eval "" form)))
+        (if console-failed (console-add console-red answer) #f)
+        answer))))
+(define (fullscreen! on) (host-fullscreen on))
+(define (workspace! on)
+  (if (not (eq? on (qp-editing? session)))
+      (begin
+        (if console-focus (focus! #f) #f)
+        (cancel-pan!) (set! ui-held #f) (set! clip-drag #f)
+        (qp-key! session 'f12)) #f)
+  (qp-editing? session))
+(define (panel-drag! x y end-x end-y)
+  (let ((w (qp-desk session)))
+    (ws-down! w x y) (ws-up! w end-x end-y) #t))
+(define (seek-ms! ms)
+  (and (integer? ms) (<= 0 ms) (<= ms (qp-out session))
+       (host-media "seek" ms)
+       (begin (vector-set! session 3 ms) ms)))
+(define (transport! . args) (apply host-media (cons "command" args)))
+(define (toggle!) (require-video) (host-media "toggle"))
+(define (gui-toggle!) (gui! '(toggle!)))
+(define (gui-full!) (gui! (list 'fullscreen! (not (host-fullscreen)))))
+(define (gui-volume! level) (gui! (list 'volume (max 0 (min 130 level)))))
