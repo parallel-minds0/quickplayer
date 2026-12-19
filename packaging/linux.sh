@@ -77,7 +77,7 @@ portable)
     "$OUTPUT" --self-test
     id=io.github.parallel_minds0.quickplayer
     fp=$work/flatpak
-    flatpak build-init "$fp" "$id" org.freedesktop.Sdk org.freedesktop.Platform 25.08
+    flatpak build-init "$fp" "$id" org.freedesktop.Platform org.freedesktop.Platform 25.08
     cp -a "$app/usr/." "$fp/files/"
     cd "$fp/files/share"
     mv applications/{quickplayer,$id}.desktop

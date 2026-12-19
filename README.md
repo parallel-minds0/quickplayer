@@ -2,11 +2,13 @@
 
 quickplayer (qplayer for short) is a media player with a live TinyScheme console. Drop a video into the window to play it. Press F12 to bring up the timeline and console while the video keeps playing. You can change the layout, define a function, or seek to a timestamp without restarting.
 
+[Download pre-alpha packages](https://github.com/parallel-minds0/quickplayer/releases) · [Installation guide](BUILD.md#github-prereleases)
+
 [Build from source](BUILD.md) with GNU Make on Windows or Linux x86_64. Cut, stitch and reorder clips from one source, then preview the sequence with audio.
 
 ## Desktop preview
 
-Extract the whole folder. Launch quickplayer.exe on Windows or ./quickplayer on Linux. Linux requires a graphical session, glibc 2.34+ and the SDL2 and libmpv runtimes (libSDL2-2.0.so.0 and libmpv.so.2). Both archives include the standalone tinyscheme interpreter. Keep the assets folder and Scheme scripts beside the executable. The controls use window-resolution antialiased graphics with the bundled Lato font. Only run trusted scripts.
+Extract the whole folder. Launch quickplayer.exe on Windows or ./quickplayer on Linux. Linux requires a graphical session, a compatible glibc and the SDL2 and libmpv runtimes (libSDL2-2.0.so.0 and libmpv.so.2). Both archives include the standalone tinyscheme interpreter. Keep the assets folder and Scheme scripts beside the executable. The controls use window-resolution antialiased graphics with the bundled Lato font. Only run trusted scripts.
 
 Drop a local video into the window to start playback with audio. Drop another file to replace it. Space restarts a finished video. The title shows elapsed time and duration. Closing the player or replacing the source discards the in-memory timeline. Desktop project saving and video export are still pending.
 

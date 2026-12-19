@@ -27,12 +27,12 @@ The portable directory needs the system SDL2 and libmpv runtimes. To archive it,
 
 ## Windows x86_64
 
-Use the MSYS2 MinGW64 shell with GNU Make, GCC and standard Unix shell utilities. Extract https://www.libsdl.org/release/SDL2-devel-2.30.11-mingw.tar.gz under build. Extract the generic mpv-dev archive below into build/mpv so libmpv.dll.a and libmpv-2.dll are directly inside it.
+Use the MSYS2 UCRT64 shell with GNU Make, GCC and standard Unix shell utilities. Extract https://www.libsdl.org/release/SDL2-devel-2.30.11-mingw.tar.gz under build. Extract the generic mpv-dev archive below into build/mpv so libmpv.dll.a and libmpv-2.dll are directly inside it.
 
     make -j CC=gcc
     make CC=gcc test self-test
 
-The bundle includes both runtime DLLs. To archive it from PowerShell, run
+The release workflow also copies vulkan-1.dll and its license from mingw-w64-ucrt-x86_64-vulkan-loader because libmpv imports it at startup. To archive it from PowerShell, run
 
     Compress-Archive dist/quickplayer-windows-x86_64 dist/quickplayer-windows-x86_64.zip -Force
 
@@ -71,3 +71,21 @@ Use mpv 0.38 or newer with the FFmpeg amix, alimiter and aformat filters for ove
 ## SVG rendering
 
 The host builds the bundled [NanoSVG headers](https://github.com/memononen/nanosvg/tree/239e102ec2c691f2902e20ace2ed36ee4a35cfe6) directly. No additional system package is required. See `vendor/nanosvg/LICENSE.txt`.
+
+## GitHub prereleases
+
+[GitHub Releases](https://github.com/parallel-minds0/quickplayer/releases) carries x86-64 builds. Pre-alpha builds are experimental. Verify downloads with the attached `SHA256SUMS` using `sha256sum` or PowerShell `Get-FileHash`. Packages and the Windows installer are unsigned.
+
+| Download | Installation |
+| --- | --- |
+| Fedora 44 RPM | `sudo dnf install ./quickplayer-*.rpm` |
+| Ubuntu 24.04 DEB | `sudo apt install ./quickplayer-*.deb` |
+| AppImage | `chmod +x quickplayer-*.AppImage` then run it. Use `--appimage-extract-and-run` if FUSE is unavailable. |
+| Flatpak | `flatpak install --user ./quickplayer-*.flatpak` then `flatpak run io.github.parallel_minds0.quickplayer`. Uses the Flathub Freedesktop 25.08 runtime and read-only host file access for dropped media. |
+| Linux tar.gz | Extract the directory and run `./quickplayer` inside it. Install SDL2 and libmpv 0.38 or newer. Built on Ubuntu 24.04. |
+| Windows ZIP | Extract all files together and launch `quickplayer.exe`. |
+| Windows setup.exe | Run the per-user installer. Launch Quickplayer from Start and uninstall through Windows Settings. |
+
+Run the **Packages** workflow manually to test a version without publishing. To release a tested commit, push a tag such as `v0.0.1-pre-alpha.1`. The workflow builds all formats, runs the Scheme and desktop checks, and publishes a GitHub prerelease with checksums only after every build job passes. Increment the final number for the next pre-alpha. RPM and DEB versions use a tilde so they sort before the corresponding stable release.
+
+For a local build start from a clean checkout. Run `make rpm` with rpm-build on Fedora, `make deb` with dpkg-deb on Ubuntu, or `make tar` on Linux. `make portable` builds both AppImage and Flatpak using the linuxdeploy executable at build/linuxdeploy and a user Flatpak installation with Flathub configured. It installs the Flatpak for testing. For Windows use the MSYS2 build above, Inno Setup 6 and PowerShell with VERSION and RUNNER_TEMP set as in the workflow. Outputs go to dist/release. Override VERSION for local builds, for example `make tar VERSION=0.0.1-pre-alpha.2`.
