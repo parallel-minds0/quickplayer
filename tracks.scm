@@ -108,7 +108,10 @@
 ;; Grow the original bottom panel as rows are added. Custom splits stay put.
 (define (room-for-tracks! old-count)
   (let ((tree (root (tiles (qp-desk session)))))
-    (define (divider n) (max 72 (- 120 (* 16 (- n 1)))))
+    (define (divider n)
+      (let ((h (fb-height (surface (tiles (qp-desk session))))))
+        (max 36 (quotient (* 2 h) 5)
+             (- (min (- h 36) (quotient (* 2 h) 3)) (* 16 (- n 1))))))
     (if (and (eq? (tag tree) 'y) (eq? (tag (hi tree)) 'pane)
              (eq? (cut (hi tree)) 'timeline) (= (cut tree) (divider old-count)))
         (vector-set! tree 1 (divider (length tracks))) #f)))

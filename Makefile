@@ -18,7 +18,7 @@ SDL2_DIR ?= build/SDL2-2.30.11/x86_64-w64-mingw32
 MPV_DIR ?= build/mpv
 flags += -include io.h -DUSE_STRLWR=0
 host_flags := -I$(SDL2_DIR)/include/SDL2
-host_libs := -mwindows -L$(SDL2_DIR)/lib -lSDL2 $(MPV_DIR)/libmpv.dll.a
+host_libs := -mwindows -L$(SDL2_DIR)/lib -lSDL2 $(MPV_DIR)/libmpv.dll.a -lcomdlg32 -lshell32
 dlls := $(SDL2_DIR)/bin/SDL2.dll $(MPV_DIR)/libmpv-2.dll
 else ifneq ($(findstring linux,$(triple)),)
 platform := linux
@@ -66,6 +66,7 @@ test: $(cli)
 	TINYSCHEMEINIT=$(ts)/init.scm $(cli) repl-test.scm
 	TINYSCHEMEINIT=$(ts)/init.scm $(cli) timeline-test.scm
 	TINYSCHEMEINIT=$(ts)/init.scm $(cli) tracks-test.scm
+	TINYSCHEMEINIT=$(ts)/init.scm $(cli) project-test.scm
 
 self-test: bundle
 	$(player) --self-test

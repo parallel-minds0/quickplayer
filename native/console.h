@@ -3,6 +3,7 @@
 static int typing;
 static pointer text_focus(scheme *s,pointer args){
     int on=s->vptr->is_pair(args)&&s->vptr->pair_car(args)!=s->F;
+    if(on && s->vptr->is_string(s->vptr->pair_car(args))) on=2;
     if(on!=typing){
         typing=on;
         if(on) SDL_StartTextInput(); else SDL_StopTextInput();
@@ -13,13 +14,17 @@ static pointer text_event(scheme *s,const char *raw){
     // TinyScheme indexes bytes. Reject non-ASCII rather than corrupting a form.
     char line[1025];int n=0;
     for(const unsigned char *p=(const unsigned char*)raw;*p;p++){
-        if(*p>126||n>=1024) return key(s,"bad-input");
+        if((*p>126 && typing!=2)||n>=1024) return key(s,"bad-input");
+        if(typing==2 && *p=='\r') continue;
+        if(typing==2 && *p=='\n'){line[n++]='\n';continue;}
         line[n++]=*p<32?' ':(char)*p;
     }
     line[n]=0;
     return event(s,"text",_cons(s,mk_string(s,line),s->NIL,0));
 }
 static pointer edit_key(scheme *s,SDL_KeyboardEvent *k){
+    if(typing==2 && (k->keysym.mod & KMOD_SHIFT) && k->keysym.sym==SDLK_RETURN)
+        return key(s,"newline");
     if(k->keysym.mod & KMOD_CTRL){
         if(k->keysym.sym==SDLK_v && !k->repeat){
             char *str=SDL_GetClipboardText();

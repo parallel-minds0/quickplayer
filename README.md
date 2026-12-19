@@ -14,15 +14,31 @@ quickplayer (qplayer for short) is a media player with a live TinyScheme console
 
 Extract the whole folder. Launch quickplayer.exe on Windows or ./quickplayer on Linux. Linux requires a graphical session, a compatible glibc and the SDL2 and libmpv runtimes (libSDL2-2.0.so.0 and libmpv.so.2). Both archives include the standalone tinyscheme interpreter. Keep the assets folder and Scheme scripts beside the executable. The controls use window-resolution antialiased graphics with the bundled Lato font. Only run trusted scripts.
 
-Drop a local video into the window to start playback with audio. Drop another file to replace it. Space restarts a finished video. The title shows elapsed time and duration. Closing the player or replacing the source discards the in-memory timeline. Desktop project saving and video export are still pending.
+Drop a local video into the window to start playback with audio. Drop another file to replace it. Space restarts a finished video. The title shows elapsed time and duration. Save a project to keep the current timeline and workspace.
 
 * Move the pointer to reveal the controls. They fade after 1.9 seconds of playback and stay visible while paused or under the pointer. Drag the seek bar to preview a time, then release to seek. Click the speaker or press M to mute and restore. Drag the volume slider to change level.
 * Click the corner icon or press F for fullscreen. Escape exits fullscreen.
 * F12 moves the same controls into the timeline or back over the picture. Playback shortcuts work in both layouts when the console has no keyboard focus.
-* Drag panel corners inward to split. Drag dividers to resize. Drag a title strip to float a panel, or drop near an edge to dock. Escape cancels.
-* Close the window to exit. The preview session stays in memory. Definitions, command history and UI changes last until you exit.
+* In F12, click the icon and arrow at the left of any panel header to choose Video, Timeline, Scheme or Subtitles. Escape or click outside to dismiss. Multiple panels can show the same editor and share the session. Settings panes in older projects reopen as Video panes.
+* **Edit** offers **Undo** (Ctrl+Z) and **Redo** (Ctrl+Y or Ctrl+Shift+Z) for timeline edits. **Edit → Preferences** opens a dialog without replacing a pane. Press Escape or click outside to close it.
+* **Window → Fullscreen** toggles fullscreen (F). **Reset Workspace Layout** closes detached and floating panes and restores Video, Scheme and Timeline. Playback, edits, UI scale and the open project stay intact.
+* In **Edit → Preferences**, adjust **UI scale** from 50% to 200% with the minus and plus buttons or choose a 50%, 100% or 200% preset. Click the displayed percentage to reset to 100%. The setting applies to every window and is saved in your user preferences.
+* At 100%, larger windows show more workspace at a stable control size. The interface follows system DPI scaling where supported. Very small windows and dense layouts retain minimum pane dimensions. The UI scale does not change the video's resolution or the subtitle font scale.
+* Drag a pane by its header past the outer edge of the workspace to pull it into its own desktop window. Release outside to keep it separate, or drag back over the F12 workspace. Move toward the desired side of a pane and release when the green **Dock** outline shows the placement. Escape cancels a header drag.
+* To bring a separate window back later, drag its editor header into the workspace. The **Detach** menu shortcut also works and reserves the original slot. Closing an editor window returns the pane to the workspace. Closing the main window exits Quickplayer.
+* Hover just inside a tiled corner for the crosshair. Drag inward to split, or across a shared edge to join. The preview shows the merged area. Release to keep the editor you started in, or press Escape to cancel. Partial joins preserve the sections beyond the shared edge as separate panes. Minimum pane sizes still apply.
+* The narrow gap between panes shows a resize cursor. Drag it to resize. Drag a title strip within the workspace to float a panel, or drop near an edge to dock.
+* Close the main window to exit. Console definitions and history remain session-only.
 
 The host loads init.scm and desktop.scm at startup. Run quickplayer --self-test to test the window, keyboard and drag handling with synthetic SDL events. Success returns zero. For a headless Linux check, run `SDL_VIDEODRIVER=dummy make self-test` from the source directory.
+
+## Portable projects
+
+Launching without a project always opens the player. Press **F12** to show the workspace. Its **File** menu stays above the panes when you split, merge or detach them. **New** (Ctrl+N) starts a blank workspace. **Open** (Ctrl+O) loads a project, and **Open Recent** lists the last six projects opened or saved on this computer. **Save** (Ctrl+S) asks for a name on first save. **Save As** (Ctrl+Shift+S) makes an independent copy. You can also drop the metadata file on the player or pass its path on the command line. The Linux file dialogs use Zenity.
+
+Saving `Trip.qp.scm` creates a companion folder named `Trip.files` containing a copy of the video and any editable SRT cues. Keep both together when moving a project. The Scheme file stores data only, with relative asset names. Updated subtitles receive new numbered filenames. Repeated saves reuse the video copy. The first save and Save As require enough disk space for the complete source and may take time.
+
+Each project remembers its viewer or workspace mode, splits, floating panes, detached editors, window positions and sizes, timeline and playhead. Reopening pauses playback. Closing or switching projects updates the layout and prompts about unsaved edits. UI scale stays a user preference. External playback-only tracks, undo history and console state are not packaged. **Export** is a disabled placeholder.
 
 ## Edit a video with F12
 
@@ -96,9 +112,32 @@ The desktop follows the [mpv 0.41 default bindings](https://github.com/mpv-playe
 | Previous / next frame | Comma / period |
 | Previous / next chapter | Page Down / Page Up |
 | Change speed | [ and ] adjust by a factor of 1.1, { halves, } doubles, Backspace resets |
-| Subtitles | V toggles visibility, J cycles tracks, Shift+J cycles backwards, Ctrl+Left / Right seeks by subtitle |
+| Subtitles | U opens the track list, V toggles visibility, J cycles tracks, Shift+J cycles backwards, Ctrl+Left / Right seeks by subtitle |
+| Subtitle timing | Z shows cues 100 ms earlier, X shows them 100 ms later |
+| Subtitle size | G shrinks text, H enlarges it |
 
 Use unshifted letters unless Shift is specified. A single left-click on the picture leaves playback alone. The volume slider covers 0–100%. Keyboard and wheel steps are 2 percentage points and can boost volume up to 130%.
+
+## External subtitles
+
+Press **U** in the player or workspace, or click **Subtitles** beside **Window**. The list shows embedded and external tracks. Click **Add subtitle** or drop a file to add and activate it. Click a row to switch, or use the arrow keys and Enter. Choose **Off** to disable subtitles. **Remove** or Delete detaches an external track from playback and keeps its file on disk. Embedded tracks stay in the list. Escape or U closes the list.
+
+Place `film.srt` beside `film.mp4` for automatic discovery. To attach a different file, open the video first, then drop an SRT, VTT, ASS, SSA, SUB, IDX or SUP file on the window. For paired VobSub files, drop the IDX and keep the SUB beside it. Quickplayer asks libmpv to select and show the track without reopening the video.
+
+The console accepts `(add-subtitle! "C:/Movies/film.en.srt")`. Use `(reset-subtitles!)` to restore the default delay and scale. These settings can carry over to the next video. Manually added tracks belong to the current playback and may need to be added again after timeline edits reload the sequence. External cue times follow the playback clock and are not retimed for cuts.
+
+### Editing subtitles
+
+Open a video and choose **Subtitles** in a pane header. The editor reads a matching UTF-8 SRT beside the video. Drop another SRT to edit it instead. Embedded tracks and other formats support playback only. All subtitle panes share the same cues and selection.
+
+* Click **+ Add** to start a two-second cue at the current playhead. Type the text and press Enter. Escape cancels the draft.
+* Use **<** and **>** or click a row to select a cue. **Seek** jumps to its start. Enlarge the pane vertically to see more rows.
+* Click **In** or **Out** to enter seconds with up to three decimal places, such as `72.350`. The end must follow the start. Click the text field to edit the caption.
+* Editable cues appear in a purple lane above video clips in Timeline. Click a block to select it in Subtitles. Drag the middle to move it without changing its duration, or drag either edge to change the start or end. Release to apply, or press Escape to cancel. For narrow cues, zoom in with the mouse wheel over the lane. Middle-drag to pan.
+* Ctrl+U clears a field. Shift+Enter inserts a line break, displayed as a vertical bar. Enter applies the edit and previews it in the video. Tab applies and moves to the next field. Escape cancels the current field.
+* An asterisk marks unsaved changes. **Save copy** creates a numbered file next to the video, such as `film.mp4.edited-1.srt`. The Scheme console shows the full path. The source and earlier copies stay intact.
+
+The editor accepts standard SRT timing lines such as `00:01:12,350 --> 00:01:14,350`, up to 10,000 cues, 4,096 bytes per cue and 8 MiB total. The pane uses the bundled Lato font, so some characters may appear as missing glyphs. Playback delay and size adjustments are separate from saved cue times and text.
 
 ## Live Scheme console
 

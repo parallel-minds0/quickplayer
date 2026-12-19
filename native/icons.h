@@ -48,6 +48,7 @@ static const unsigned char *icon_mask(Icon *i,int size){
     nsvgRasterize(icon_raster,i->image,(size-w*scale)/2,(size-h*scale)/2,
                   scale,rgba,size,size,size*4);
     for(int j=0;j<size*size;j++) rgba[j]=rgba[4*j+3];
+    if(size<=32) sharpen_mask(rgba,size*size);
     int k=1-i->recent;
     SDL_free(i->masks[k].alpha);
     unsigned char *mask=SDL_realloc(rgba,size*size);

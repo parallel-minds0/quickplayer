@@ -167,7 +167,7 @@
 (define (in-view? ms) (and (>= ms view-start) (<= ms (view-end))))
 (define (timeline-hit x y)
   (let ((box (and (qp-editing? session) (pair? (occupied tracks)) (ui-hit x y))))
-    (and box (memq (leaf box) '(seek clips)) box)))
+    (and box (memq (leaf box) '(seek clips cue-lane)) box)))
 ;; Grab the displayed time at the press point. Recompute from the original
 ;; view on every motion to avoid accumulating rounding error.
 (define (cancel-pan!)
@@ -284,8 +284,8 @@
 (define (draw-time-overlay box)
   (let* ((now (ui-now)) (pos (clip-x box now)) (marker (rgb 255 185 106))
          (base (- (yb box) 1)))
-    (if (eq? (leaf box) 'clips)
-        (begin (if clip-drag (draw-drag-preview box) #f)
+    (if (memq (leaf box) '(clips cue-lane))
+        (begin (if (and clip-drag (eq? (leaf box) 'clips)) (draw-drag-preview box) #f)
                (if (in-view? now) (host-ink "track" marker pos (yt box) pos (yb box) 0.8) #f))
         (begin
           (host-ink "track" ui-accent (xl box) base pos base 0.7)

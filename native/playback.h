@@ -10,6 +10,7 @@ static int vw,vh,loaded,paused,ended,dirty,media_ms,duration_ms;
 static SDL_Rect views[64];
 static int view_count;
 static char *source;
+static int preview_sid;
 static int sequence_start=-1,probe_target,probe_sequence,probe_length;
 static char *queued_sequence,*queued_options;
 static int source_audio_count,reading_source;
@@ -72,6 +73,7 @@ static int media_init(void){
     mpv_set_option_string(player,"ytdl","no");
     mpv_set_option_string(player,"load-unsafe-playlists","no");
     mpv_set_option_string(player,"audio-display","no");
+    mpv_set_option_string(player,"sub-auto","exact");
     mpv_set_option_string(player,"vo","libmpv");
     mpv_set_option_string(player,"hwdec","auto-copy");
     mpv_set_option_string(player,"keep-open","yes");
@@ -113,6 +115,7 @@ static void media_pump(void){
         mpv_event *e=mpv_wait_event(player,0);
         if(!e||e->event_id==MPV_EVENT_NONE) break;
         if(e->event_id==MPV_EVENT_FILE_LOADED){
+            preview_sid=0;
             // Multiple Scheme edits can arrive before libmpv finishes opening
             // a sequence. Only the most recent complete sequence is needed.
             if(queued_sequence){
@@ -183,6 +186,17 @@ static pointer media_control(scheme *s,pointer a){
     struct scheme_interface *v=s->vptr;
     if(!player||!v->is_pair(a)||!v->is_string(v->pair_car(a))) return s->F;
     const char *op=v->string_value(v->pair_car(a));
+    if(!strcmp(op,"stop")){
+        clear_queue();
+        sequence_start=-1;
+        const char *cmd[]={"stop",NULL};
+        mpv_command(player,cmd);
+        loaded=paused=ended=media_ms=duration_ms=reading_source=source_audio_count=0;
+        SDL_free(source);source=NULL;
+        SDL_SetWindowTitle(window,"Quickplayer");
+        return s->T;
+    }
+    if(!strcmp(op,"ready")) return loaded?s->T:s->F;
     if(!strcmp(op,"audio-count")) return mk_integer(s,source_audio_count);
     if(!strcmp(op,"sequence")){
         pointer rest=v->pair_cdr(a);
@@ -227,6 +241,14 @@ static pointer media_control(scheme *s,pointer a){
             if(n==3 || !v->is_string(v->pair_car(a))) return s->F;
             cmd[n++]=v->string_value(v->pair_car(a));
         }
+        // Refresh the subtitle picker only after mpv has applied the change.
+        if(n && (!strcmp(cmd[0],"sub-add") || !strcmp(cmd[0],"sub-remove") ||
+                 (n==3 && !strcmp(cmd[0],"set") &&
+                  (!strcmp(cmd[1],"sid") || !strcmp(cmd[1],"sub-visibility"))))){
+            if(mpv_command(player,cmd)<0) return s->F;
+            if(n==2 && !strcmp(cmd[0],"sub-remove") && atoi(cmd[1])==preview_sid) preview_sid=0;
+            return s->T;
+        }
         return n && mpv_command_async(player,0,cmd)>=0?s->T:s->F;
     }
     if(!strcmp(op,"speed")){
@@ -270,7 +292,7 @@ static pointer media_view(scheme *s,pointer a){
     int n[4];
     for(int i=0;i<4;i++){
         pointer p=v->pair_car(a);
-        if(!v->is_integer(p)||v->ivalue(p)<0||v->ivalue(p)>4096) return s->F;
+        if(!v->is_integer(p)||v->ivalue(p)<0||v->ivalue(p)>16384) return s->F;
         n[i]=(int)v->ivalue(p);a=v->pair_cdr(a);
     }
     if(!n[2]||!n[3]||n[0]+n[2]>width||n[1]+n[3]>height) return s->F;
