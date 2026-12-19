@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/icons/quickplayer.svg" alt="Quickplayer shutter logo" width="128" height="128">
+</p>
+
 # quickplayer
 
 quickplayer (qplayer for short) is a media player with a live TinyScheme console. Drop a video into the window to play it. Press F12 to bring up the timeline and console while the video keeps playing. You can change the layout, define a function, or seek to a timestamp without restarting.

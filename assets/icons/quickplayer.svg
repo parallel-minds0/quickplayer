@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
   <title>Quickplayer</title>
-  <g fill="#000" transform="translate(256 256)">
+  <g fill="#21c7a6" transform="translate(256 256)">
     <g id="shutter">
       <path d="M0 -248 A248 248 0 0 1 198 -149 Q15 -231 -127 -91 Q-102 -192 0 -248Z"/>
       <path transform="rotate(60)" d="M0 -248 A248 248 0 0 1 198 -149 Q15 -231 -127 -91 Q-102 -192 0 -248Z"/>
@@ -10,7 +10,7 @@
       <path transform="rotate(300)" d="M0 -248 A248 248 0 0 1 198 -149 Q15 -231 -127 -91 Q-102 -192 0 -248Z"/>
     </g>
     <g id="Q">
-      <circle cx="-4" cy="-5" r="84" fill="none" stroke="#000" stroke-width="35"/>
+      <circle cx="-4" cy="-5" r="84" fill="none" stroke="#21c7a6" stroke-width="35"/>
       <path d="M5 29H51L99 87H53Z"/>
     </g>
   </g>
