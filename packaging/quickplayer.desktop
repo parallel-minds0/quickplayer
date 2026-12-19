@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Quickplayer
+Comment=Play and edit video with a live Scheme console
+Exec=quickplayer
+Icon=quickplayer
+Terminal=false
+Categories=AudioVideo;Player;Video;

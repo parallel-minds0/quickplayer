@@ -1,0 +1,120 @@
+name: Packages
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        required: true
+        default: 0.0.1-pre-alpha.1
+        type: string
+  push:
+    tags: ['v*-pre-alpha.*']
+permissions:
+  contents: read
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      value: ${{ steps.parse.outputs.version }}
+    steps:
+      - id: parse
+        env:
+          INPUT: ${{ inputs.version }}
+        run: |
+          version=${INPUT:-${GITHUB_REF_NAME#v}}
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+-pre-alpha\.[0-9]+$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+  linux:
+    needs: version
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.version.outputs.value }}
+      SDL_VIDEODRIVER: dummy
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libsdl2-dev libmpv-dev flatpak desktop-file-utils
+          make -j2 test self-test
+          make deb tar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb-tar
+          path: dist/release/*
+      - run: |
+          flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub org.freedesktop.Platform//25.08
+          curl -fLsS --retry 3 https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage -o build/linuxdeploy
+          echo '36afdc02a991409fc418c110ecc23b1d0e89b792b437551d64a165c585efb0a1  build/linuxdeploy' | sha256sum -c
+          chmod +x build/linuxdeploy
+          make portable
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portable
+          path: |
+            dist/release/*.AppImage
+            dist/release/*.flatpak
+  rpm:
+    needs: version
+    runs-on: ubuntu-latest
+    container: fedora:44
+    env:
+      VERSION: ${{ needs.version.outputs.value }}
+      SDL_VIDEODRIVER: dummy
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          dnf install -y gcc make pkgconf-pkg-config sdl2-compat-devel mpv-devel rpm-build
+          make -j2 test self-test
+          make rpm
+          dnf install -y ./dist/release/*.rpm
+          /usr/bin/quickplayer --self-test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rpm
+          path: dist/release/*.rpm
+  windows:
+    needs: version
+    runs-on: windows-2022
+    env:
+      VERSION: ${{ needs.version.outputs.value }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          install: make mingw-w64-x86_64-gcc
+      - shell: bash
+        run: |
+          mkdir -p build/mpv
+          curl -fsSL --retry 3 https://www.libsdl.org/release/SDL2-devel-2.30.11-mingw.tar.gz -o build/sdl.tar.gz
+          curl -fsSL --retry 3 https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261210/mpv-dev-x86_64-20261210-git-afd386480c.7z -o build/mpv.7z
+          echo '0590db0a47b564aab92499ed03eaa75db9aee17c371080caa3b05df9d49d9ff9  build/sdl.tar.gz' | sha256sum -c
+          echo '9f7cb0c52e4e1297aa5ab2e33fe59273b81646a8d93b9361042d8d4c875d3af5  build/mpv.7z' | sha256sum -c
+          tar -C build -xzf build/sdl.tar.gz
+          7z e build/mpv.7z -obuild/mpv -r libmpv-2.dll libmpv.dll.a
+      - shell: msys2 {0}
+        run: SDL_VIDEODRIVER=dummy make -j2 CC=gcc test self-test
+      - run: ./packaging/windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/release/*
+  publish:
+    needs: [linux, rpm, windows]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+      - working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          test "$(find . -type f | wc -l)" = 7
+          sha256sum quickplayer-* > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "Quickplayer $GITHUB_REF_NAME" --notes "Experimental x86_64 builds. See BUILD.md for installation and compatibility. Verify downloads with SHA256SUMS." ./*

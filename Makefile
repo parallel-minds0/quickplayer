@@ -77,3 +77,8 @@ clean:
 	rm -rf $(obj) $(out)
 
 -include $(wildcard $(obj)/*.d)
+
+VERSION ?= 0.0.1-pre-alpha.1
+.PHONY: rpm deb tar portable
+rpm deb tar portable: bundle
+	bash packaging/linux.sh $@ $(VERSION)
