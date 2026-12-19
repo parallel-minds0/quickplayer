@@ -67,3 +67,7 @@ The embedded runtime also checks an optional opcode counter in Eval_Cycle during
 ## Stacked playback
 
 Use mpv 0.38 or newer with the FFmpeg amix, alimiter and aformat filters for overlapping audio. The host passes a file-local lavfi-complex option to loadfile. tracks.scm builds the visible video sequence and separate audio timelines. Empty tracks and non-overlapping edits use a single sequence.
+
+## SVG rendering
+
+The host builds the bundled [NanoSVG headers](https://github.com/memononen/nanosvg/tree/239e102ec2c691f2902e20ace2ed36ee4a35cfe6) directly. No additional system package is required. See `vendor/nanosvg/LICENSE.txt`.

@@ -177,8 +177,12 @@ The plain driver uses standard text ports. The color driver requires ANSI true c
 
 Run quickplayer --playback-test with an absolute path to a local video with audio longer than ten seconds. The hidden test window receives a simulated file drop at the Scheme event boundary and checks video pixels and audio output, then tests mouse scrubbing, REPL function definitions, seeking, playback, styling, layout changes, docked controls, cutting, moving, stitching, undo, deletion, gap playback and stacked audio mixing. Run tinyscheme controls-test.scm for the standalone control tests. The probe forces zero player volume. For a headless run without an audio device, prefix the command with `SDL_VIDEODRIVER=dummy QP_TEST_NULL_AUDIO=1`. This skips physical audio output. Windows includes libmpv from shinchiro/mpv-winbuild-cmake release 20261210. See mpv-GPL.txt.
 
+## Interface icons
+
+Add static icons as monochrome SVGs in `assets/icons/` with a 24×24 viewBox and lowercase, hyphenated names. In Scheme, `(icon! "play" ui-white x y 8.5)` centers the icon at `x y` with a size in layout units. The host uses the SVG alpha mask, applies the requested color and caches rendered sizes at window resolution. Keep changing geometry such as playheads, slider fills and ruler ticks procedural.
+
 ## License
 
 quickplayer's original code is licensed under the [GNU General Public License, version 3 only](LICENSE) (GPL-3.0-only).
 
-The bundled third-party files retain their own licenses. See the notices in vendor/tinyscheme, vendor/mpv, vendor/stb_truetype.h, assets and native. SDL2 and libmpv are separate build dependencies.
+The bundled third-party files retain their own licenses. See the notices in vendor/tinyscheme, vendor/mpv, vendor/nanosvg, vendor/stb_truetype.h, assets and native. SDL2 and libmpv are separate build dependencies.

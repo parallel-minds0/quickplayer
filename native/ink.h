@@ -68,25 +68,39 @@ static void stroke(float x,float y,float u,float v,float radius,Uint32 color){
         dot(i,j,color,(int)(255*(radius+.5f-sqrtf(a*a+c*c))));
     }
 }
+// Bounded cache for proportional text. Include the exact raster scale so
+// resizing never stretches a glyph or changes its advance.
+typedef struct {
+    unsigned char *bits;
+    float scale,advance;
+    int ch,w,h,x,y;
+} LabelGlyph;
+static LabelGlyph labels[1024];
+static LabelGlyph *label_glyph(unsigned char ch,float scale){
+    unsigned key=((unsigned)(scale*1048576)*2654435761u)>>10;
+    LabelGlyph *g=&labels[(key+ch)&1023];
+    if(g->scale!=scale || g->ch!=ch){
+        if(g->bits) stbtt_FreeBitmap(g->bits,NULL);
+        int advance;
+        stbtt_GetCodepointHMetrics(&face,ch,&advance,NULL);
+        g->ch=ch;g->scale=scale;g->advance=advance*scale;
+        g->bits=stbtt_GetCodepointBitmap(&face,scale,scale,ch,&g->w,&g->h,&g->x,&g->y);
+    }
+    return g;
+}
 static void label(const char *str,float x,float y,float size,Uint32 color,int center){
     float sc=stbtt_ScaleForMappingEmToPixels(&face,size);
-    int advance;
-    if(center) for(const char *p=str;*p;p++){
-        stbtt_GetCodepointHMetrics(&face,(unsigned char)*p,&advance,NULL);
-        x-=advance*sc*.5f;
-    }
+    if(center) for(const char *p=str;*p;p++) x-=label_glyph(*p,sc)->advance*.5f;
     int base=(int)roundf(y+size*.35f);
     for(const char *p=str;*p;p++){
-        int w,h,ox,oy,ch=(unsigned char)*p;
-        unsigned char *mask=stbtt_GetCodepointBitmap(&face,sc,sc,ch,&w,&h,&ox,&oy);
-        if(mask){
-            rows(base+oy,base+oy+h);
-            for(int j=0;j<h;j++) for(int i=0;i<w;i++)
-                dot((int)roundf(x)+ox+i,base+oy+j,color,mask[j*w+i]);
-            stbtt_FreeBitmap(mask,NULL);
+        LabelGlyph *g=label_glyph(*p,sc);
+        if(g->bits){
+            int left=(int)roundf(x)+g->x;
+            rows(base+g->y,base+g->y+g->h);
+            for(int j=0;j<g->h;j++) for(int i=0;i<g->w;i++)
+                dot(left+i,base+g->y+j,color,g->bits[j*g->w+i]);
         }
-        stbtt_GetCodepointHMetrics(&face,ch,&advance,NULL);
-        x+=advance*sc;
+        x+=g->advance;
     }
 }
 // Cache a row of printable ASCII glyphs at the active pixel size.
@@ -115,6 +129,7 @@ static void code_line(const char *text,float x,float y,Uint32 color){
             dot(left+i,base+g->y+j,color,g->bits[j*g->w+i]);
     }
 }
+#include "icons.h"
 static pointer ink(scheme *s,pointer args){
     struct scheme_interface *v=s->vptr;
     if(!v->is_pair(args)||!v->is_string(v->pair_car(args))) return s->F;
@@ -138,15 +153,10 @@ static pointer ink(scheme *s,pointer args){
         stroke(x+n[3]*unit,y+n[4]*unit,x+n[5]*unit,y+n[6]*unit,n[7]*unit*.5f,color);
     }else if(!strcmp(cmd,"track")&&count==6){
         stroke(x,y,n[3]*sx,n[4]*sy,n[5]*unit*.5f,color);
-    }else if(!strcmp(cmd,"triangle")&&count==5){
-        float rx=n[3]*unit*.5f,ry=n[4]*unit*.5f;
-        if(rx<.1f||ry<.1f) return s->F;
-        rows((int)(y-ry)-1,(int)(y+ry)+2);
-        float norm=1.f/sqrtf(1+ry*ry/(4*rx*rx));
-        for(int j=(int)(y-ry)-1;j<=y+ry+1;j++) for(int i=(int)(x-rx)-1;i<=x+rx+1;i++){
-            float u=i+.5f-x,vv=fabsf(j+.5f-y);
-            float d=fminf(u+rx,((rx-u)*ry/(2*rx)-vv)*norm);
-            dot(i,j,color,(int)((d+.5f)*255));
+    }else if(!strcmp(cmd,"icon") && count==4 && v->is_pair(args) && v->is_string(v->pair_car(args))){
+        if(!draw_icon(v->string_value(v->pair_car(args)),x,y,n[3]*unit,color)){
+            if(testing) failed=1;
+            return s->F;
         }
     }else if(!strcmp(cmd,"gradient")&&count==3){
         int t=SDL_clamp((int)y,0,ih);rows(t,ih);
@@ -155,6 +165,11 @@ static pointer ink(scheme *s,pointer args){
             Uint32 value=((Uint32)(220*f*f*(3-2*f))<<24)|color;
             for(int i=0;i<iw;i++) dots[j*ipitch+i]=value;
         }
+    }else if(!strcmp(cmd,"fill") && count==5){
+        int l=SDL_clamp((int)x,0,iw),r=SDL_clamp((int)(n[3]*sx),0,iw);
+        int t=SDL_clamp((int)y,0,ih),b=SDL_clamp((int)(n[4]*sy),0,ih);
+        rows(t,b);
+        for(int j=t;j<b;j++) for(int i=l;i<r;i++) dots[j*ipitch+i]=0xff000000u|color;
     }else if(!strcmp(cmd,"clear")&&count==5){
         int l=SDL_clamp((int)x,0,iw),r=SDL_clamp((int)(n[3]*sx),0,iw);
         int t=SDL_max(low_y,(int)y),b=SDL_min(high_y,(int)(n[4]*sy));

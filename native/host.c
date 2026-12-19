@@ -45,6 +45,53 @@ static void type_form(const char *form){
 #include "console.h"
 #include "playback.h"
 #include "ink.h"
+static int upload_pixels(struct scheme_interface *v,pointer p){
+    void *base; int pitch;
+    if(SDL_LockTexture(texture,NULL,&base,&pitch)) return 0;
+    for(int y=0;y<height;y++){
+        Uint32 *row=(Uint32*)((char*)base+y*pitch);
+        for(int x=0;x<width;x++){
+            pointer c=v->vector_elem(p,y*width+x);
+            long rgb=v->is_integer(c)?v->ivalue(c):0;
+            row[x]=rgb==-2?0xc80c1016u:(rgb<0?0:0xff000000u | (Uint32)rgb);
+        }
+    }
+    SDL_UnlockTexture(texture);
+    return 1;
+}
+
+// A tiled workspace has no panels over the video. Bake its static pixels
+// and ink into one opaque texture, then draw video and live ink above it.
+static SDL_Texture *scene;
+static int saved_count,use_scene;
+static pointer scene_cache(scheme *s,pointer args){
+    struct scheme_interface *v=s->vptr;
+    int w,h,sw=0,sh=0;
+    if(!v->is_pair(args) || SDL_GetRendererOutputSize(renderer,&w,&h)) return s->F;
+    if(scene) SDL_QueryTexture(scene,NULL,NULL,&sw,&sh);
+    pointer pixels=v->pair_car(args);
+    if(pixels==s->F){
+        if(!scene || dots || w!=sw || h!=sh) return s->F;
+        view_count=saved_count;
+    }else{
+        if(!dots || !v->is_vector(pixels) || v->vector_length(pixels)!=width*height ||
+           !SDL_RenderTargetSupported(renderer)) return s->F;
+        if(w!=sw || h!=sh){
+            if(scene) SDL_DestroyTexture(scene);
+            scene=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_TARGET,w,h);
+        }
+        if(!scene || !upload_pixels(v,pixels) || SDL_SetRenderTarget(renderer,scene)) return s->F;
+        SDL_RenderClear(renderer);
+        SDL_SetTextureAlphaMod(texture,255);
+        int rc=SDL_RenderCopy(renderer,texture,NULL,NULL);
+        if(!rc) finish_layer(255);
+        if(SDL_SetRenderTarget(renderer,NULL)) failed=1;
+        if(rc || failed) return s->F;
+        saved_count=view_count;
+    }
+    use_scene=1;
+    return s->T;
+}
 static void queue_test(void);
 static pointer next_event(scheme *s,pointer args){
     SDL_Event e;
@@ -79,6 +126,10 @@ static pointer next_event(scheme *s,pointer args){
             return event(s,"drop",_cons(s,path,s->NIL,0));
         }
         case SDL_QUIT: return event(s,"quit",s->NIL);
+        case SDL_RENDER_TARGETS_RESET:
+        case SDL_RENDER_DEVICE_RESET:
+            dirty=1;
+            return event(s,"redraw",s->NIL);
         case SDL_WINDOWEVENT:
             if(e.window.event==SDL_WINDOWEVENT_CLOSE) return event(s,"quit",s->NIL);
             if(e.window.event==SDL_WINDOWEVENT_FOCUS_LOST) return key(s,"cancel");
@@ -181,6 +232,15 @@ static pointer next_event(scheme *s,pointer args){
                 return point(s,e.type==SDL_MOUSEBUTTONUP?"up":e.button.clicks==2?"double":"down",e.button.x,e.button.y);
             break;
         case SDL_MOUSEMOTION:
+            // Collapse only consecutive motion events, never a button or key.
+            for(int i=0;i<128;i++){
+                SDL_Event next;
+                if(SDL_PeepEvents(&next,1,SDL_PEEKEVENT,SDL_FIRSTEVENT,SDL_LASTEVENT)!=1 ||
+                   next.type!=SDL_MOUSEMOTION || next.motion.state!=e.motion.state ||
+                   next.motion.windowID!=e.motion.windowID) break;
+                if(SDL_PeepEvents(&next,1,SDL_GETEVENT,SDL_MOUSEMOTION,SDL_MOUSEMOTION)!=1) break;
+                e=next;
+            }
             if(e.motion.state & SDL_BUTTON_MMASK)
                 return point(s,"pan-move",e.motion.x,e.motion.y);
             return point(s,(e.motion.state & SDL_BUTTON_LMASK)?"move":"hover",e.motion.x,e.motion.y);
@@ -228,22 +288,16 @@ static pointer present(scheme *s,pointer a){
         if(!video_present()) goto bad;
         view_count=0;finish_layer(alpha);SDL_RenderPresent(renderer);frames++;return s->T;
     }
-    void *base; int pitch;
-    if(SDL_LockTexture(texture,NULL,&base,&pitch)) goto bad;
-    for(int y=0;y<height;y++){
-        Uint32 *row=(Uint32*)((char*)base+y*pitch);
-        for(int x=0;x<width;x++){
-            pointer c=v->vector_elem(p,y*width+x);
-            long rgb=v->is_integer(c)?v->ivalue(c):0;
-            row[x]=rgb==-2?0xc80c1016u:(rgb<0?0:0xff000000u | (Uint32)rgb);
-        }
+    if(use_scene){
+        use_scene=0;
+        if(SDL_RenderCopy(renderer,scene,NULL,NULL) || !video_present()) goto bad;
+    }else{
+        if(!upload_pixels(v,p)) goto bad;
+        SDL_RenderClear(renderer);
+        if(!video_present()) goto bad;
+        SDL_SetTextureAlphaMod(texture,(Uint8)alpha);
+        if(SDL_RenderCopy(renderer,texture,NULL,NULL)) goto bad;
     }
-    SDL_UnlockTexture(texture);
-    SDL_RenderClear(renderer);
-    if(!video_present()) goto bad;
-
-    SDL_SetTextureAlphaMod(texture,(Uint8)alpha);
-    if(SDL_RenderCopy(renderer,texture,NULL,NULL)) goto bad;
     view_count=0;
     finish_layer(alpha);
     SDL_RenderPresent(renderer); frames++;
@@ -262,7 +316,8 @@ static pointer open_window(scheme *s,pointer a){
         SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,width*3,height*3,
         SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | (testing?SDL_WINDOW_HIDDEN:SDL_WINDOW_SHOWN));
     if(!window) goto bad;
-    renderer=SDL_CreateRenderer(window,-1,SDL_RENDERER_SOFTWARE);
+    renderer=SDL_CreateRenderer(window,-1,SDL_RENDERER_ACCELERATED);
+    if(!renderer) renderer=SDL_CreateRenderer(window,-1,SDL_RENDERER_SOFTWARE);
     if(!renderer) goto bad;
     texture=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,width,height);
     if(!texture) goto bad;
@@ -317,6 +372,7 @@ int main(int argc,char **argv){
     if(!s) return 1;
     scheme_set_input_port_file(s,stdin);scheme_set_output_port_file(s,stdout);
     bind_proc(s,"host-ink",ink);
+    bind_proc(s,"host-cache",scene_cache);
     bind_proc(s,"host-focus",text_focus);
     bind_proc(s,"host-budget",budget);
     bind_proc(s,"host-open",open_window);bind_proc(s,"host-event",next_event);
@@ -328,7 +384,10 @@ int main(int argc,char **argv){
     int rc=load_file(s,"init.scm")||load_file(s,"desktop.scm")||failed||!frames||(probe_file && probe_stage!=20);
     if(rc && !testing) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"quickplayer","Startup or rendering failed. Check the bundled Scheme files and SDL video driver.",window);
     if(testing) fprintf(stderr,"SDL %s, frames %d, status %d%s%s\n",SDL_GetCurrentVideoDriver(),frames,rc,rc?": ":"",rc?SDL_GetError():"");
+    if(scene) SDL_DestroyTexture(scene);
     if(layer) SDL_DestroyTexture(layer);
+    for(int i=0;i<1024;i++) if(labels[i].bits) stbtt_FreeBitmap(labels[i].bits,NULL);
+    release_icons();
     release_glyphs();
     SDL_free(font_file);
     media_close();

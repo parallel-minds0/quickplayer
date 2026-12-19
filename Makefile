@@ -40,6 +40,7 @@ runtime := $(wildcard *.scm) $(ts)/init.scm README.md BUILD.md LICENSE \
 all: bundle
 bundle: $(player) $(cli) $(dlls)
 	cp $(runtime) $(dlls) $(out)/
+	cp vendor/nanosvg/LICENSE.txt $(out)/NanoSVG-LICENSE.txt
 	cp $(ts)/COPYING $(out)/TinyScheme-LICENSE.txt
 	cp -R assets platform $(out)/
 

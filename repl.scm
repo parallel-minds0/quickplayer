@@ -222,25 +222,31 @@
         ((and console-focus (memq (car e) '(key text))) (console-edit e))
         (else #f)))
 
-;; Wrap once after output or a resize, instead of scanning text every frame.
+;; Reflow new entries only. The log retains the same entry pairs when it
+;; trims the oldest command, so wrapped lines can be reused by identity.
+(define wrap-cache '())
+(define wrap-cols 0)
+(define (wrap-entry entry cols)
+  (let* ((str (cdr entry)) (n (string-length str)) (lines '()))
+    (define (add start end)
+      (set! lines (cons (cons (car entry) (substring str start end)) lines)))
+    (let loop ((start 0) (i 0))
+      (cond ((>= i n) (if (> i start) (add start i) #f) lines)
+            ((= (char->integer (string-ref str i)) 10)
+             (add start i) (loop (+ i 1) (+ i 1)))
+            ((>= (- i start) cols) (add start i) (loop i i))
+            (else (loop start (+ i 1)))))))
 (define (console-wrap! cols)
   (if (not (= cols console-width))
       (begin
+        (if (not (= cols wrap-cols)) (set! wrap-cache '()) #f)
+        (set! wrap-cols cols)
         (set! console-width cols)
-        (set! console-wrapped '())
-        (for-each
-          (lambda (entry)
-            (let* ((str (cdr entry)) (n (string-length str)))
-              (define (add start end)
-                (set! console-wrapped
-                  (cons (cons (car entry) (substring str start end)) console-wrapped)))
-              (let loop ((start 0) (i 0))
-                (cond ((>= i n) (if (> i start) (add start i) #f))
-                      ((= (char->integer (string-ref str i)) 10)
-                       (add start i) (loop (+ i 1) (+ i 1)))
-                      ((>= (- i start) cols) (add start i) (loop i i))
-                      (else (loop start (+ i 1)))))))
-          (reverse console-log))
+        (set! wrap-cache
+          (map (lambda (entry)
+                 (or (assq entry wrap-cache) (cons entry (wrap-entry entry cols))))
+               console-log))
+        (set! console-wrapped (apply append (map cdr wrap-cache)))
         (set! console-scroll (min console-scroll (max 0 (- (length console-wrapped) 1))))) #f))
 (define (console-paint fb l top r b)
   (let* ((x (+ l 5)) (y (- b 8)) (cols (max 5 (quotient (- r l 10) 3)))

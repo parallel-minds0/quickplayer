@@ -256,6 +256,7 @@ static pointer media_control(scheme *s,pointer a){
     }
     if(!strcmp(op,"position")) return mk_integer(s,sequence_start>=0?sequence_start:media_ms);
     if(!strcmp(op,"duration")) return mk_integer(s,duration_ms);
+    if(!strcmp(op,"dirty")) return dirty?s->T:s->F;
     if(!strcmp(op,"playing")) return loaded&&!paused&&!ended?s->T:s->F;
     if(!strcmp(op,"toggle")){
         if(ended){ seek_media("0","absolute+exact");set_pause(0); }
