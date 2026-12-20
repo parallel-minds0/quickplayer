@@ -70,6 +70,7 @@ static int create_pane(const char *title){
         960,540,SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI|
         (testing?SDL_WINDOW_HIDDEN:SDL_WINDOW_SHOWN));
     if(!p->handle) goto bad;
+    set_window_icon(p->handle);
     p->draw=SDL_CreateRenderer(p->handle,-1,SDL_RENDERER_ACCELERATED);
     if(!p->draw) p->draw=SDL_CreateRenderer(p->handle,-1,SDL_RENDERER_SOFTWARE);
     if(!p->draw) goto bad;

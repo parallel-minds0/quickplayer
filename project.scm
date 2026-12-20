@@ -137,7 +137,7 @@
                          (and (pair? fs) (if (and (= x (xl (car fs))) (= y (yt (car fs))))
                                               (car fs) (loop (cdr fs))))))
               (else (vector (pane kind) x y (vector-ref box 2) (vector-ref box 3)))))
-         (id (and h (host-window "open" (string-append "Quickplayer  |  " (caddr (assq kind editors)))))))
+         (id (and h (host-window "open" (string-append "quickplayer  |  " (caddr (assq kind editors)))))))
     (if id
         (let ((u (make-ui (vector 320 180 #f))))
           (vector-set! u 1 (pane kind))
@@ -172,7 +172,7 @@
          (file (and state (cut state) (host-project "asset" path (cut state))))
          (sub (and state (lo state) (host-project "asset" path (lo state))))
          (rows (and sub (host-subtitles "read" sub))))
-    (cond ((not data) (project-error "Invalid Quickplayer project."))
+    (cond ((not data) (project-error "Invalid quickplayer project."))
           ((and (cut state) (not file)) (project-error "Missing video. Keep the .files folder beside the project."))
           ((and (lo state) (not rows)) (project-error "Missing or invalid project subtitles."))
           (else

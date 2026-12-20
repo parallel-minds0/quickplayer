@@ -22,6 +22,7 @@ host_libs := -mwindows -L$(SDL2_DIR)/lib -lSDL2 $(MPV_DIR)/libmpv.dll.a -lcomdlg
 dlls := $(SDL2_DIR)/bin/SDL2.dll $(MPV_DIR)/libmpv-2.dll
 else ifneq ($(findstring linux,$(triple)),)
 platform := linux
+launcher := packaging/quickplayer.desktop packaging/register-player.sh
 flags += -include unistd.h
 host_flags = $(shell pkg-config --cflags sdl2)
 host_libs = $(shell pkg-config --libs sdl2) -lmpv
@@ -30,6 +31,13 @@ $(error Unsupported compiler target $(triple))
 endif
 
 obj := build/$(platform)-x86_64
+VERSION ?= 0.0.1-pre-alpha.3
+ifeq ($(platform),windows)
+WINDRES ?= windres
+resource := $(obj)/quickplayer-$(VERSION).o
+$(resource): packaging/quickplayer.rc packaging/quickplayer.ico | $(obj)
+	$(WINDRES) -DQP_VERSION=$(VERSION) -i $< -o $@
+endif
 out := dist/quickplayer-$(platform)-x86_64
 player := $(out)/quickplayer$(exe)
 cli := $(out)/tinyscheme$(exe)
@@ -39,7 +47,7 @@ runtime := $(wildcard *.scm) $(ts)/init.scm README.md BUILD.md LICENSE \
 .PHONY: all bundle test self-test run clean
 all: bundle
 bundle: $(player) $(cli) $(dlls)
-	cp $(runtime) $(dlls) $(out)/
+	cp $(runtime) $(dlls) $(launcher) $(out)/
 	cp vendor/nanosvg/LICENSE.txt $(out)/NanoSVG-LICENSE.txt
 	cp $(ts)/COPYING $(out)/TinyScheme-LICENSE.txt
 	cp -R assets platform $(out)/
@@ -54,7 +62,7 @@ $(obj)/host.o: flags += $(host_flags)
 $(obj)/host.o $(obj)/embedded.o $(obj)/cli.o: | $(obj)
 	$(CC) $(CPPFLAGS) $(flags) $(CFLAGS) -MMD -MP -c $< -o $@
 
-$(player): $(obj)/host.o $(obj)/embedded.o | $(out)
+$(player): $(obj)/host.o $(obj)/embedded.o $(resource) | $(out)
 	$(CC) $(LDFLAGS) $^ $(host_libs) -lm $(LDLIBS) -o $@
 
 $(cli): $(obj)/cli.o | $(out)
@@ -79,7 +87,6 @@ clean:
 
 -include $(wildcard $(obj)/*.d)
 
-VERSION ?= 0.0.1-pre-alpha.1
 .PHONY: rpm deb tar portable
 rpm deb tar portable: bundle
 	bash packaging/linux.sh $@ $(VERSION)

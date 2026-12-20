@@ -1,8 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=Quickplayer
+Name=quickplayer
 Comment=Play and edit video with a live Scheme console
-Exec=quickplayer
+Exec=quickplayer %f
 Icon=quickplayer
 Terminal=false
 Categories=AudioVideo;Player;Video;
+MimeType=video/mp4;video/x-m4v;video/x-matroska;video/webm;video/quicktime;video/x-msvideo;video/mpeg;video/mp2t;video/ogg;video/x-flv;video/x-ms-wmv;video/3gpp;audio/mpeg;audio/mp4;audio/x-m4a;audio/aac;audio/flac;audio/x-flac;audio/x-wav;audio/wav;audio/ogg;audio/opus;audio/webm;audio/x-matroska;audio/x-ms-wma;audio/x-aiff;

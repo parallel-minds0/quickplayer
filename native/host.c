@@ -6,6 +6,7 @@
 #ifdef _WIN32
 #include <direct.h>
 #include <windows.h>
+#include "associations.h"
 #else
 #include <unistd.h>
 #endif
@@ -373,6 +374,7 @@ static pointer open_window(scheme *s,pointer a){
         SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,width*3,height*3,
         SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | (testing?SDL_WINDOW_HIDDEN:SDL_WINDOW_SHOWN));
     if(!window) goto bad;
+    set_window_icon(window);
     renderer=SDL_CreateRenderer(window,-1,SDL_RENDERER_ACCELERATED);
     if(!renderer) renderer=SDL_CreateRenderer(window,-1,SDL_RENDERER_SOFTWARE);
     if(!renderer) goto bad;
@@ -473,9 +475,28 @@ static void bind_proc(scheme *s,const char *name,foreign_func f){
     scheme_define(s,s->global_env,mk_symbol(s,name),mk_foreign_func(s,f));
 }
 int main(int argc,char **argv){
+    if(argc==2 && (!strcmp(argv[1],"--register") || !strcmp(argv[1],"--unregister"))){
+#ifdef _WIN32
+        wchar_t exe[32768];
+        DWORD len=GetModuleFileNameW(NULL,exe,32768);
+        if(!len || len>=32768) return 1;
+        return media_registration(exe,!strcmp(argv[1],"--unregister"));
+#else
+        char *base=SDL_GetBasePath();
+        if(!base || chdir(base)) return 1;
+        execl("/bin/bash","bash","./register-player.sh",argv[1],(char *)NULL);
+        return 1;
+#endif
+    }
     testing=argc>1 && !strcmp(argv[1],"--self-test");
     if(argc==3 && !strcmp(argv[1],"--playback-test")){probe_file=argv[2];testing=1;}
     SDL_SetMainReady();
+    SDL_SetHint(SDL_HINT_APP_NAME,"quickplayer");
+#ifdef __linux__
+    const char *id=SDL_getenv("FLATPAK_ID");
+    SDL_setenv("SDL_VIDEO_WAYLAND_WMCLASS",id?id:"quickplayer",1);
+    SDL_setenv("SDL_VIDEO_X11_WMCLASS",id?id:"quickplayer",1);
+#endif
 #ifdef _WIN32
     SDL_SetHint(SDL_HINT_WINDOWS_DPI_SCALING,"1");
 #endif

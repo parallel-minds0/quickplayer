@@ -68,6 +68,18 @@ static int draw_icon(const char *name,float x,float y,float extent,Uint32 color)
         dot(l+k,t+j,color,alpha[j*size+k]);
     return 1;
 }
+static void set_window_icon(SDL_Window *target){
+    Icon *icon=find_icon("quickplayer");
+    if(!icon) return;
+    if(!icon_raster) icon_raster=nsvgCreateRasterizer();
+    if(!icon_raster) return;
+    SDL_Surface *s=SDL_CreateRGBSurfaceWithFormat(0,128,128,32,SDL_PIXELFORMAT_RGBA32);
+    if(!s) return;
+    nsvgRasterize(icon_raster,icon->image,0,0,128.f/icon->image->width,
+                  s->pixels,s->w,s->h,s->pitch);
+    SDL_SetWindowIcon(target,s);
+    SDL_FreeSurface(s);
+}
 static void release_icons(void){
     while(icons){
         Icon *i=icons;icons=i->next;

@@ -131,7 +131,7 @@ static int preview_srt(const char *data){
     if(!loaded || !player) return 0;
     char *url=NULL;
     if(SDL_asprintf(&url,"memory://%s",data)<0) return 0;
-    const char *add[]={"sub-add",url,"select","Quickplayer edit",NULL};
+    const char *add[]={"sub-add",url,"select","quickplayer edit",NULL};
     int rc=mpv_command(player,add);
     SDL_free(url);
     if(rc<0) return 0;
@@ -178,7 +178,7 @@ static pointer subtitle_tracks(scheme *s){
             if(path && !strncmp(path->u.string,"memory://",9)) path=NULL;
             pointer row=s->vptr->mk_vector(s,7);
             s->vptr->set_vector_elem(row,0,mk_integer(s,(long)id->u.int64));
-            s->vptr->set_vector_elem(row,1,mk_string(s,preview?"Quickplayer edit":title?title->u.string:""));
+            s->vptr->set_vector_elem(row,1,mk_string(s,preview?"quickplayer edit":title?title->u.string:""));
             s->vptr->set_vector_elem(row,2,path?mk_string(s,path->u.string):s->F);
             s->vptr->set_vector_elem(row,3,visible && id->u.int64==sid?s->T:s->F);
             s->vptr->set_vector_elem(row,4,ext && ext->u.flag?s->T:s->F);
@@ -202,7 +202,7 @@ static pointer subtitles(scheme *s,pointer args){
             {0,2,"Discard"},
             {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,0,"Cancel"}
         };
-        SDL_MessageBoxData box={SDL_MESSAGEBOX_WARNING,window,"Quickplayer",
+        SDL_MessageBoxData box={SDL_MESSAGEBOX_WARNING,window,"quickplayer",
             "Save your subtitle edits before continuing?",3,buttons,NULL};
         int choice=0;
         if(!testing && SDL_ShowMessageBox(&box,&choice)<0) choice=0;

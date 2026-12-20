@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/icons/quickplayer.svg" alt="Quickplayer shutter logo" width="128" height="128">
+  <img src="assets/icons/quickplayer.svg" alt="quickplayer shutter logo" width="128" height="128">
 </p>
 
 # quickplayer
@@ -7,6 +7,8 @@
 quickplayer (qplayer for short) is a media player with a live TinyScheme console. Drop a video into the window to play it. Press F12 to bring up the timeline and console while the video keeps playing. You can change the layout, define a function, or seek to a timestamp without restarting.
 
 [Download pre-alpha packages](https://github.com/parallel-minds0/quickplayer/releases) · [Installation guide](BUILD.md#github-prereleases)
+
+[Set quickplayer as your default media player](BUILD.md#default-media-player) on Windows or Linux. Portable builds support opt-in registration with `--register`.
 
 [Build from source](BUILD.md) with GNU Make on Windows or Linux x86_64. Cut, stitch and reorder clips from one source, then preview the sequence with audio.
 
@@ -25,7 +27,7 @@ Drop a local video into the window to start playback with audio. Drop another fi
 * In **Edit → Preferences**, adjust **UI scale** from 50% to 200% with the minus and plus buttons or choose a 50%, 100% or 200% preset. Click the displayed percentage to reset to 100%. The setting applies to every window and is saved in your user preferences.
 * At 100%, larger windows show more workspace at a stable control size. The interface follows system DPI scaling where supported. Very small windows and dense layouts retain minimum pane dimensions. The UI scale does not change the video's resolution or the subtitle font scale.
 * Drag a pane by its header past the outer edge of the workspace to pull it into its own desktop window. Release outside to keep it separate, or drag back over the F12 workspace. Move toward the desired side of a pane and release when the green **Dock** outline shows the placement. Escape cancels a header drag.
-* To bring a separate window back later, drag its editor header into the workspace. The **Detach** menu shortcut also works and reserves the original slot. Closing an editor window returns the pane to the workspace. Closing the main window exits Quickplayer.
+* To bring a separate window back later, drag its editor header into the workspace. The **Detach** menu shortcut also works and reserves the original slot. Closing an editor window returns the pane to the workspace. Closing the main window exits quickplayer.
 * Hover just inside a tiled corner for the crosshair. Drag inward to split, or across a shared edge to join. The preview shows the merged area. Release to keep the editor you started in, or press Escape to cancel. Partial joins preserve the sections beyond the shared edge as separate panes. Minimum pane sizes still apply.
 * The narrow gap between panes shows a resize cursor. Drag it to resize. Drag a title strip within the workspace to float a panel, or drop near an edge to dock.
 * Close the main window to exit. Console definitions and history remain session-only.
@@ -122,7 +124,7 @@ Use unshifted letters unless Shift is specified. A single left-click on the pict
 
 Press **U** in the player or workspace, or click **Subtitles** beside **Window**. The list shows embedded and external tracks. Click **Add subtitle** or drop a file to add and activate it. Click a row to switch, or use the arrow keys and Enter. Choose **Off** to disable subtitles. **Remove** or Delete detaches an external track from playback and keeps its file on disk. Embedded tracks stay in the list. Escape or U closes the list.
 
-Place `film.srt` beside `film.mp4` for automatic discovery. To attach a different file, open the video first, then drop an SRT, VTT, ASS, SSA, SUB, IDX or SUP file on the window. For paired VobSub files, drop the IDX and keep the SUB beside it. Quickplayer asks libmpv to select and show the track without reopening the video.
+Place `film.srt` beside `film.mp4` for automatic discovery. To attach a different file, open the video first, then drop an SRT, VTT, ASS, SSA, SUB, IDX or SUP file on the window. For paired VobSub files, drop the IDX and keep the SUB beside it. quickplayer asks libmpv to select and show the track without reopening the video.
 
 The console accepts `(add-subtitle! "C:/Movies/film.en.srt")`. Use `(reset-subtitles!)` to restore the default delay and scale. These settings can carry over to the next video. Manually added tracks belong to the current playback and may need to be added again after timeline edits reload the sequence. External cue times follow the playback clock and are not retimed for cuts.
 

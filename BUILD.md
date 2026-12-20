@@ -84,8 +84,16 @@ The host builds the bundled [NanoSVG headers](https://github.com/memononen/nanos
 | Flatpak | `flatpak install --user ./quickplayer-*.flatpak` then `flatpak run io.github.parallel_minds0.quickplayer`. Uses the Flathub Freedesktop 25.08 runtime and read-only host file access for dropped media. |
 | Linux tar.gz | Extract the directory and run `./quickplayer` inside it. Install SDL2 and libmpv 0.38 or newer. Built on Ubuntu 24.04. |
 | Windows ZIP | Extract all files together and launch `quickplayer.exe`. |
-| Windows setup.exe | Run the per-user installer. Launch Quickplayer from Start and uninstall through Windows Settings. |
+| Windows setup.exe | Run the per-user installer. Launch quickplayer from Start and uninstall through Windows Settings. |
 
-Run the **Packages** workflow manually to test a version without publishing. To release a tested commit, push a tag such as `v0.0.1-pre-alpha.1`. The workflow builds all formats, runs the Scheme and desktop checks, and publishes a GitHub prerelease with checksums only after every build job passes. Increment the final number for the next pre-alpha. RPM and DEB versions use a tilde so they sort before the corresponding stable release.
+### Default media player
+
+The Windows installer registers quickplayer for the current user. Open **Settings → Apps → Default apps**, search for **quickplayer**, then choose the audio and video types you want it to open. DEB, RPM and Flatpak install a desktop entry for Linux default applications and **Open With**. Neither platform changes existing defaults automatically.
+
+For portable builds, put the files in their permanent location first. From that folder run `.\quickplayer.exe --register` in Windows PowerShell, `./quickplayer --register` in the extracted Linux folder, or `./quickplayer-*.AppImage --register` for an AppImage. Use the same command with `--unregister` before moving or deleting a portable copy. Registration is per user. Linux launchers use the shutter icon, but the file manager may display a generic icon for the AppImage file itself.
+
+### Packaging
+
+Run the **Packages** workflow manually to test a version without publishing. To release a tested commit, push a tag such as `v0.0.1-pre-alpha.3`. The workflow builds all formats, runs the Scheme and desktop checks, and publishes a GitHub prerelease with checksums only after every build job passes. Increment the final number for the next pre-alpha. RPM and DEB versions use a tilde so they sort before the corresponding stable release.
 
 For a local build start from a clean checkout. Run `make rpm` with rpm-build on Fedora, `make deb` with dpkg-deb on Ubuntu, or `make tar` on Linux. `make portable` builds both AppImage and Flatpak using the linuxdeploy executable at build/linuxdeploy and a user Flatpak installation with Flathub configured. It installs the Flatpak for testing. For Windows use the MSYS2 build above, Inno Setup 6 and PowerShell with VERSION and RUNNER_TEMP set as in the workflow. Outputs go to dist/release. Override VERSION for local builds, for example `make tar VERSION=0.0.1-pre-alpha.2`.

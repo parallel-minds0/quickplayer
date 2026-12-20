@@ -16,7 +16,7 @@
   (let* ((w (qp-desk session)) (u (tiles w)) (h (editor-at x y))
          (kind (and h (cut (leaf h)))) (f (float-at w x y)))
     (and (not active-window) (assq kind editors)
-         (let ((id (host-window "open" (string-append "Quickplayer  |  " (caddr (assq kind editors))))))
+         (let ((id (host-window "open" (string-append "quickplayer  |  " (caddr (assq kind editors))))))
            (and id
                 (let ((ui (make-ui (vector 320 180 #f))))
                   (vector-set! ui 1 (pane kind))

@@ -18,6 +18,7 @@ stage() {
     cp -a "$bundle/." "$prefix/lib/quickplayer/"
     ln -s ../lib/quickplayer/quickplayer "$prefix/bin/quickplayer"
     install -Dm644 assets/icons/quickplayer.svg "$prefix/share/icons/hicolor/scalable/apps/$id.svg"
+    install -Dm644 packaging/quickplayer.png "$prefix/share/icons/hicolor/512x512/apps/$id.png"
     install -Dm644 packaging/quickplayer.desktop "$prefix/share/applications/$id.desktop"
     sed -i "s/^Icon=.*/Icon=$id/" "$prefix/share/applications/$id.desktop"
     "$prefix/bin/quickplayer" --self-test
@@ -53,7 +54,7 @@ Summary: Video player and timeline editor with a live Scheme console
 License: GPL-3.0-only
 Requires: mpv-libs >= 0.38
 %description
-Quickplayer provides video playback and multi-track editing.
+quickplayer provides video playback and multi-track editing.
 %install
 mkdir -p %{buildroot}
 cp -a "$root/." %{buildroot}/
@@ -62,6 +63,7 @@ cp -a "$root/." %{buildroot}/
 /usr/lib/quickplayer
 /usr/share/applications/quickplayer.desktop
 /usr/share/icons/hicolor/scalable/apps/quickplayer.svg
+/usr/share/icons/hicolor/512x512/apps/quickplayer.png
 END
     rpmbuild --define "_tmppath $work" --define "_topdir $work/rpm" -bb "$work/quickplayer.spec"
     cp "$work"/rpm/RPMS/x86_64/quickplayer-[0-9]*.rpm "$out.rpm"
@@ -73,8 +75,16 @@ portable)
     cp -a "$bundle/." "$app/usr/bin/"
     export APPIMAGE_EXTRACT_AND_RUN=1 OUTPUT="$out.AppImage"
     build/linuxdeploy --appdir "$app" -d packaging/quickplayer.desktop \
-        -i assets/icons/quickplayer.svg --output appimage
+        -i packaging/quickplayer.png --output appimage
+    test -s "$app/quickplayer.png"
+    desktop-file-validate "$app/quickplayer.desktop"
     "$OUTPUT" --self-test
+    export XDG_DATA_HOME="$work/registration"
+    "$OUTPUT" --register
+    desktop-file-validate "$XDG_DATA_HOME/applications/quickplayer-portable.desktop"
+    "$OUTPUT" --unregister
+    test ! -e "$XDG_DATA_HOME/applications/quickplayer-portable.desktop"
+    unset XDG_DATA_HOME
     id=io.github.parallel_minds0.quickplayer
     fp=$work/flatpak
     flatpak build-init "$fp" "$id" org.freedesktop.Platform org.freedesktop.Platform 25.08
@@ -82,7 +92,8 @@ portable)
     cd "$fp/files/share"
     mv applications/{quickplayer,$id}.desktop
     sed -i "s/^Icon=.*/Icon=$id/" "applications/$id.desktop"
-    mv icons/hicolor/scalable/apps/{quickplayer,$id}.svg
+    mv icons/hicolor/512x512/apps/{quickplayer,$id}.png
+    install -Dm644 "$OLDPWD/assets/icons/quickplayer.svg" "icons/hicolor/scalable/apps/$id.svg"
     cd - >/dev/null
     flatpak build-finish --command=quickplayer --socket=wayland --socket=fallback-x11 \
         --socket=pulseaudio --share=ipc --device=dri --filesystem=host:ro "$fp"

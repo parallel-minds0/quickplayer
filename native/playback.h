@@ -193,7 +193,7 @@ static pointer media_control(scheme *s,pointer a){
         mpv_command(player,cmd);
         loaded=paused=ended=media_ms=duration_ms=reading_source=source_audio_count=0;
         SDL_free(source);source=NULL;
-        SDL_SetWindowTitle(window,"Quickplayer");
+        SDL_SetWindowTitle(window,"quickplayer");
         return s->T;
     }
     if(!strcmp(op,"ready")) return loaded?s->T:s->F;

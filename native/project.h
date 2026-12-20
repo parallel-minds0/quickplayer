@@ -35,7 +35,7 @@ static pointer choose_file(scheme *s,int save,int subs){
     OPENFILENAMEW dialog={0};
     dialog.lStructSize=sizeof(dialog);
     dialog.lpstrFilter=subs?L"Subtitle files\0*.srt;*.ass;*.ssa;*.vtt;*.sub;*.idx;*.sup\0\0":
-                              L"Quickplayer projects (*.qp.scm)\0*.qp.scm\0\0";
+                              L"quickplayer projects (*.qp.scm)\0*.qp.scm\0\0";
     dialog.lpstrFile=name;dialog.nMaxFile=32768;
     dialog.Flags=OFN_EXPLORER|OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST|
         (save?0:OFN_FILEMUSTEXIST);
@@ -116,7 +116,7 @@ static int copy_video(FILE *out,const char *path){
         copied+=n;
         int pct=(int)(100.0*copied/size);
         if(pct!=last){
-            char title[96];SDL_snprintf(title,sizeof(title),"Quickplayer  |  Copying video  %d%%",pct);
+            char title[96];SDL_snprintf(title,sizeof(title),"quickplayer  |  Copying video  %d%%",pct);
             SDL_SetWindowTitle(window,title);SDL_PumpEvents();last=pct;
         }
     }
@@ -216,7 +216,7 @@ static pointer project_io(scheme *s,pointer args){
             {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT,1,"Save"},
             {0,2,"Discard edits"},
             {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,0,"Cancel"}};
-        SDL_MessageBoxData box={SDL_MESSAGEBOX_WARNING,window,"Quickplayer",
+        SDL_MessageBoxData box={SDL_MESSAGEBOX_WARNING,window,"quickplayer",
             "Save changes to this project?",3,buttons,NULL};
         int choice=0;
         if(!testing && SDL_ShowMessageBox(&box,&choice)<0) choice=0;
@@ -230,7 +230,7 @@ static pointer project_io(scheme *s,pointer args){
     const char *path=v->string_value(v->pair_car(args));
     if(!strcmp(op,"error")){
         if(testing) fprintf(stderr,"%s\n",path);
-        else SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"Quickplayer",path,window);
+        else SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"quickplayer",path,window);
         return s->F;
     }
     size_t n=strlen(path);

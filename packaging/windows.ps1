@@ -11,9 +11,19 @@ function Invoke-Checked($file, $arguments) {
     if ($process.ExitCode) { throw "$file exited with $($process.ExitCode)" }
 }
 $env:SDL_VIDEODRIVER = 'dummy'
-$test = Join-Path $env:RUNNER_TEMP "Quickplayer-$([guid]::NewGuid())"
+$test = Join-Path $env:RUNNER_TEMP "quickplayer-$([guid]::NewGuid())"
 Expand-Archive "$name.zip" $test
 Invoke-Checked "$test/quickplayer-windows-x86_64/quickplayer.exe" '--self-test'
 Invoke-Checked "$name-setup.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$test\installed`""
+if ((Get-Item "$test/installed/quickplayer.exe").VersionInfo.ProductName -cne 'quickplayer') {
+    throw 'Incorrect application name'
+}
+$capabilities = Get-ItemPropertyValue 'HKCU:\Software\RegisteredApplications' quickplayer
+if ((Get-ItemPropertyValue "HKCU:\$capabilities\FileAssociations" '.mp4') -ne 'quickplayer.Media') {
+    throw 'Missing media player registration'
+}
+$open = (Get-Item 'HKCU:\Software\Classes\quickplayer.Media\shell\open\command').GetValue('')
+if ($open -ne "`"$test\installed\quickplayer.exe`" `"%1`"") { throw 'Incorrect media open command' }
 Invoke-Checked "$test/installed/quickplayer.exe" '--self-test'
 Invoke-Checked "$test/installed/unins000.exe" '/VERYSILENT /NORESTART'
+if (Test-Path 'HKCU:\Software\Classes\quickplayer.Media') { throw 'Stale quickplayer registration' }
